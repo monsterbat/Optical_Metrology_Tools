@@ -398,11 +398,6 @@ class PCPreviewDialog:
             print(f"⚠️ 計算能力指標失敗: {str(e)}")
             return 0.0, 0.0
 
-    def _on_mode_changed(self):
-        """模式切換函數已移除，因為統一使用 Academic 方法"""
-        # 此函數已不再使用，因為移除了 Calculation Mode 選項
-        pass
-            
     def _calculate_expected_outside_general(self, data: pd.Series, distribution: str,
                                           lsl: Optional[float], usl: Optional[float]) -> float:
         """計算其他分布的expected outside %"""

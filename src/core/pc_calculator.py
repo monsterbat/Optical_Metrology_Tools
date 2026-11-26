@@ -27,7 +27,7 @@ class ProcessCapabilityCalculator:
     def _initialize_aicc_calculator(self):
         """初始化AICc計算器 - 重用現有的AICcCalculator"""
         try:
-            from src.core.aicc_calculator import AICcCalculator
+            from src.core.distribution_fitter import AICcCalculator
             self.aicc_calculator = AICcCalculator()
         except ImportError:
             print("⚠️ 無法載入AICcCalculator，將使用簡化版本")
@@ -50,7 +50,8 @@ class ProcessCapabilityCalculator:
                     log_likelihood = np.sum(stats.norm.logpdf(clean_data, mu, sigma))
                     aicc = self.calculate_aicc(log_likelihood, 2, len(clean_data))
                     return {"mu": mu, "sigma": sigma}, aicc
-                except:
+                except Exception as e:
+                    print(f"Normal fit failed: {e}")
                     return None, np.inf
             
             def calculate_all_distributions(self, data, column_name=""):
@@ -440,8 +441,8 @@ class ProcessCapabilityCalculator:
                     try:
                         if len(str(cell.value)) > max_length:
                             max_length = len(str(cell.value))
-                    except:
-                        pass
+                    except (TypeError, ValueError):
+                        continue
                 adjusted_width = min(max_length + 2, 20)
                 ws.column_dimensions[column_letter].width = adjusted_width
             

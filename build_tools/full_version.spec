@@ -20,7 +20,6 @@ a = Analysis(
         ('scripts/jsl/open_file.jsl', 'scripts/jsl'),
         ('scripts/jsl/export_non_excluded_data.jsl', 'scripts/jsl'),
         ('scripts/jsl/aicc_calculate.jsl', 'scripts/jsl'),
-        ('docs/Data Analysis Tools SOP.pdf', 'docs'),
         ],
     hiddenimports=[
         # JMP 相關模組
@@ -35,7 +34,7 @@ a = Analysis(
         'modules.ui.pc_preview_dialog',
         'modules.core.python_pc_core',
         'modules.core.python_pc_calculator',
-        'modules.core.aicc_calculator',
+        'src.core.distribution_fitter',
         # 通用模組
         'modules.utils.path_helper',
         'modules.utils.version',
@@ -91,7 +90,7 @@ app = BUNDLE(
     exe,
     name='Data Analysis Tools.app',
     icon=None,
-    bundle_identifier='com.yourcompany.dataanalysistools.full',
+    bundle_identifier='com.monsterbat.opticalmetrologytools.full',
     info_plist={
         'NSPrincipalClass': 'NSApplication',
         'NSHighResolutionCapable': 'True',

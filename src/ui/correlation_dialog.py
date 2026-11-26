@@ -112,19 +112,19 @@ class CorrelationDialog:
         
         # 顯示規格框
         self.show_spec_var = tk.BooleanVar(value=True)
-        tk.Checkbutton(options_frame, text="☐ Show Spec Limits", 
+        tk.Checkbutton(options_frame, text="Show Spec Limits", 
                       variable=self.show_spec_var,
                       font=("Arial", 10)).pack(anchor="w", pady=3)
         
         # 顯示趨勢線
         self.show_fit_var = tk.BooleanVar(value=True)
-        tk.Checkbutton(options_frame, text="☐ Show Fit Line + R²", 
+        tk.Checkbutton(options_frame, text="Show Fit Line + R²", 
                       variable=self.show_fit_var,
                       font=("Arial", 10)).pack(anchor="w", pady=3)
         
         # 顯示直方圖
         self.show_histogram_var = tk.BooleanVar(value=True)
-        tk.Checkbutton(options_frame, text="☐ Show Histograms", 
+        tk.Checkbutton(options_frame, text="Show Histograms", 
                       variable=self.show_histogram_var,
                       font=("Arial", 10)).pack(anchor="w", pady=3)
         
@@ -244,15 +244,6 @@ class CorrelationDialog:
             # 獲取規格限制
             spec_limits = self._get_spec_limits(x_var, y_var)
             
-            # 調試信息
-            print(f"\n=== Debug Info ===")
-            print(f"X Variable: {x_var}")
-            print(f"Y Variable: {y_var}")
-            print(f"Show Spec: {show_spec}")
-            print(f"Show Fit: {show_fit}")
-            print(f"Show Histogram: {show_histogram}")
-            print(f"Spec Limits: {spec_limits}")
-            print(f"==================\n")
             
             # 如果用戶選擇顯示規格但沒有設定規格，給予提示
             if show_spec and not spec_limits:

@@ -136,10 +136,17 @@ def open_correlation_tool():
             MSG_NO_SCRIPT_TEMPLATE.format("Correlation", "scripts/jsl/correlation_tool.jsl")
         )
 
+USER_GUIDE_URL = "https://github.com/monsterbat/Optical_Metrology_Tools#readme"
+
+
 def open_user_guide():
-    """Open user guide document"""
+    """Open the user guide: the bundled PDF if present, otherwise the README online."""
     guide_path = resource_path("docs/Data Analysis Tools SOP.pdf")
-    open_file(guide_path)
+    if os.path.exists(guide_path):
+        open_file(guide_path)
+        return
+    import webbrowser
+    webbrowser.open(USER_GUIDE_URL)
 
 def open_box_plot_lite():
     """Open Box Plot Lite analysis tool JSL script"""
@@ -1376,73 +1383,3 @@ def create_report_generate_popup():
         
     except Exception as e:
         messagebox.showerror("錯誤", f"創建 Report Generate 視窗失敗: {str(e)}")
-
-def show_jmp_conversion_guide():
-    """顯示 JMP 檔案轉換指引"""
-    try:
-        # 創建指引視窗
-        guide_window = tk.Toplevel()
-        guide_window.title("JMP 資料轉換指引")
-        guide_window.geometry("600x500")
-        guide_window.grab_set()  # 設為模態視窗
-        
-        # 標題
-        title_label = tk.Label(guide_window, 
-                              text="JMP 資料準備指引", 
-                              font=("Arial", 16, "bold"))
-        title_label.pack(pady=15)
-        
-        # 說明文字
-        info_text = """為了確保分析準確性，Best Fit(beta) 需要使用不包含被排除資料的 CSV 檔案。
-
-請按照以下步驟準備您的資料：
-
-🔧 步驟 1: 在 JMP 中執行 JSL 腳本
-• 在 JMP 中開啟您的資料檔案
-• 確認已正確標記要排除的資料列（🚫 符號）
-• 執行下方的 JSL 腳本來匯出乾淨的 CSV 檔案
-
-📁 步驟 2: 重新選擇檔案
-• JSL 腳本會自動匯出 CSV 檔案到桌面
-• 返回 Best Fit(beta) 重新選擇剛匯出的 CSV 檔案
-
-✅ 優點：
-• 只包含未被排除的資料
-• 確保分析結果準確性
-• 與 JMP 的資料處理邏輯一致"""
-        
-        info_label = tk.Label(guide_window, 
-                             text=info_text,
-                             font=("Arial", 11),
-                             justify="left",
-                             anchor="nw")
-        info_label.pack(fill="both", expand=True, padx=20, pady=10)
-        
-        # JSL 腳本按鈕
-        button_frame = tk.Frame(guide_window)
-        button_frame.pack(pady=15)
-        
-        def open_jsl_script():
-            try:
-                jsl_path = resource_path("scripts/jsl/export_non_excluded_data.jsl")
-                open_file(jsl_path)
-            except Exception as e:
-                messagebox.showerror("錯誤", f"開啟 JSL 腳本失敗: {str(e)}")
-        
-        jsl_btn = tk.Button(button_frame, 
-                           text="開啟 JSL 腳本", 
-                           font=("Arial", 12, "bold"), 
-                           command=open_jsl_script,
-                           width=20)
-        jsl_btn.pack(side=tk.LEFT, padx=10)
-        
-        # 關閉按鈕
-        close_btn = tk.Button(button_frame, 
-                            text="關閉", 
-                            font=("Arial", 12), 
-                            command=guide_window.destroy,
-                            width=15)
-        close_btn.pack(side=tk.LEFT, padx=10)
-        
-    except Exception as e:
-        messagebox.showerror("錯誤", f"顯示轉換指引失敗: {str(e)}")

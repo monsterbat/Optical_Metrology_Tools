@@ -64,7 +64,7 @@ class PythonPCUI:
     
     def create_variable_selection_ui(self, parent):
         """創建分析變數選擇UI"""
-        frame = tk.LabelFrame(parent, text="Step 2: Quick Data Source You Are Analyzed", padx=5, pady=5)
+        frame = tk.LabelFrame(parent, text="Step 2: Choose the Data Source to Analyze", padx=5, pady=5)
         frame.pack(fill="x", pady=(0, 10))
         
         # 下拉選單和自訂按鈕

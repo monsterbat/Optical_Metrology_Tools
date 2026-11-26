@@ -114,13 +114,10 @@ class QuickReportWindow:
         )
         
         if file_path:
-            print(f"Selected data file path: {file_path}")  # Debug info
             self.data_file_path.set(file_path)
             # Only display filename, not path
             filename = os.path.basename(file_path)
-            print(f"Extracted filename: {filename}")  # Debug info
             self.data_file_display.set(filename)
-            print(f"Display value after setting: {self.data_file_display.get()}")  # Debug info
             # Force UI update
             self.window.update_idletasks()
     
@@ -137,13 +134,10 @@ class QuickReportWindow:
         )
         
         if file_path:
-            print(f"Selected setting file path: {file_path}")  # Debug info
             self.setting_file_path.set(file_path)
             # Only display filename, not path
             filename = os.path.basename(file_path)
-            print(f"Extracted filename: {filename}")  # Debug info
             self.setting_file_display.set(filename)
-            print(f"Display value after setting: {self.setting_file_display.get()}")  # Debug info
             # Force UI update
             self.window.update_idletasks()
     

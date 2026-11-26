@@ -23,91 +23,6 @@ class CorrelationAnalyzer:
         sns.set_style("whitegrid")
         sns.set_context("notebook", font_scale=1.1)
     
-    def create_correlation_plot(
-        self,
-        data: pd.DataFrame,
-        x_var: str,
-        y_var: str,
-        show_fit: bool = True,
-        show_r2: bool = True,
-        figsize: Tuple[int, int] = (10, 8)
-    ) -> plt.Figure:
-        """
-        創建相關性散點圖（含趨勢線和R²）
-        
-        Args:
-            data: 數據 DataFrame
-            x_var: X 軸變數名稱
-            y_var: Y 軸變數名稱
-            show_fit: 是否顯示趨勢線
-            show_r2: 是否顯示 R² 值
-            figsize: 圖形大小
-            
-        Returns:
-            matplotlib Figure 對象
-        """
-        # 準備數據（移除 NaN）
-        plot_data = data[[x_var, y_var]].dropna()
-        
-        if len(plot_data) == 0:
-            raise ValueError("沒有有效的數據點")
-        
-        # 創建圖形
-        fig, ax = plt.subplots(figsize=figsize)
-        
-        # 繪製散點圖
-        ax.scatter(plot_data[x_var], plot_data[y_var], 
-                  alpha=0.6, s=50, edgecolors='black', linewidth=0.5,
-                  color='steelblue', label='Data Points')
-        
-        # 計算相關係數
-        correlation = plot_data[x_var].corr(plot_data[y_var])
-        
-        # 繪製趨勢線和計算 R²
-        if show_fit:
-            # 線性回歸
-            slope, intercept, r_value, p_value, std_err = stats.linregress(
-                plot_data[x_var], plot_data[y_var]
-            )
-            
-            # 生成趨勢線
-            x_line = np.array([plot_data[x_var].min(), plot_data[x_var].max()])
-            y_line = slope * x_line + intercept
-            
-            ax.plot(x_line, y_line, 'r-', linewidth=2, label='Fit Line')
-            
-            # 顯示統計資訊
-            if show_r2:
-                r2 = r_value ** 2
-                text = f'y = {slope:.4f}x + {intercept:.4f}\n'
-                text += f'R² = {r2:.4f}\n'
-                text += f'Correlation = {correlation:.4f}\n'
-                text += f'p-value = {p_value:.4e}'
-                
-                # 添加文字框
-                ax.text(0.05, 0.95, text, 
-                       transform=ax.transAxes,
-                       fontsize=11,
-                       verticalalignment='top',
-                       bbox=dict(boxstyle='round', facecolor='white', 
-                               alpha=0.8, edgecolor='gray'))
-        
-        # 設定標籤和標題
-        ax.set_xlabel(x_var, fontsize=14, fontweight='bold')
-        ax.set_ylabel(y_var, fontsize=14, fontweight='bold')
-        ax.set_title(f'Correlation Plot: {x_var} vs {y_var}', 
-                    fontsize=16, fontweight='bold', pad=20)
-        
-        # 添加網格
-        ax.grid(True, alpha=0.3)
-        
-        # 添加圖例
-        ax.legend(loc='best', fontsize=11)
-        
-        plt.tight_layout()
-        
-        return fig
-    
     def create_chromaticity_plot(
         self,
         data: pd.DataFrame,
@@ -173,16 +88,6 @@ class CorrelationAnalyzer:
         target_x = spec_limits.get('Target_x') if spec_limits else None
         target_y = spec_limits.get('Target_y') if spec_limits else None
         
-        # 調試信息
-        print(f"\n=== Analyzer Debug ===")
-        print(f"show_spec: {show_spec}")
-        print(f"spec_limits: {spec_limits}")
-        print(f"LSL_X: {lsl_x}, valid: {is_valid_value(lsl_x)}")
-        print(f"USL_X: {usl_x}, valid: {is_valid_value(usl_x)}")
-        print(f"LSL_Y: {lsl_y}, valid: {is_valid_value(lsl_y)}")
-        print(f"USL_Y: {usl_y}, valid: {is_valid_value(usl_y)}")
-        print(f"Target_X: {target_x}, valid: {is_valid_value(target_x)}")
-        print(f"Target_Y: {target_y}, valid: {is_valid_value(target_y)}")
         
         # 檢查各個規格線是否有效
         has_lsl_x = is_valid_value(lsl_x)

@@ -281,28 +281,6 @@ def create_process_capability_python_only_ui(root):
     
     return frame
 
-def create_report_generate_ui(root, jmp_file_path, on_extract):
-    """Create Report Generate section with JSL input and extract button"""
-    # Use scrollable_frame if available, otherwise use root
-    parent = getattr(root, 'scrollable_frame', root)
-    frame = tk.LabelFrame(parent, bd=2, relief="groove", padx=10, pady=10)
-    frame.pack(fill="x", padx=10, pady=10)
-
-    # Center title
-    title = tk.Label(frame, text="Report Generate", font=("Arial", 18, "bold"), anchor="center", justify="center")
-    title.pack(fill="x", pady=(0, 10))
-
-    # JSL input box
-    Label(frame, text="Please paste JSL code:", font=("Arial", 11)).pack(anchor="center", pady=(5, 2))
-    text_input = Text(frame, height=6, width=80, font=("Consolas", 12))
-    text_input.pack(pady=(0, 10))
-
-    # Extract button
-    btn_extract = Button(frame, text="Generate in report format", font=("Arial", 12), command=on_extract, width=30)
-    btn_extract.pack(pady=(0, 5))
-
-    return text_input
-
 def create_analysis_tools_ui(root):
     """Create analysis tools section with BoxPlot and Correlation buttons"""
     # Use scrollable_frame if available, otherwise use root

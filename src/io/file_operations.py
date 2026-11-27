@@ -925,11 +925,9 @@ def generate_jsl_vars_string(best_distributions):
     """生成JSL變數字串"""
     jsl_vars = []
     
+    from src.io.jmp_bridge import jsl_process_variable
     for column_name, dist_name in best_distributions.items():
-        jsl_dist = convert_distribution_to_jsl(dist_name)
-        safe_name = column_name.replace('"', '\\"')
-        jsl_var = f':Name( "{safe_name}" ) & Dist( {jsl_dist} )'
-        jsl_vars.append(jsl_var)
+        jsl_vars.append(jsl_process_variable(column_name, dist_name))
     
     # 組合成JSL格式
     if jsl_vars:

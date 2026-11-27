@@ -112,8 +112,49 @@ def test_pickles_acid_normal_within_and_overall_match_jmp():
     those three numbers all imply LSL = 8.
     """
     fitted = ce.fit_from_params("normal", {"mu": 10.56667, "sigma": 1.676608}, n=24)
-    cap = ce.capability(DUMMY, fitted, lsl=8, within_sigma=1.159801)
-    assert round(cap.cpk, 3) == 0.738
-    assert round(cap.ppk, 3) == 0.510
+    cap = ce.capability(DUMMY, fitted, lsl=8, usl=17, within_sigma=1.159801)
+    published = {"cpk": 0.738, "cpl": 0.738, "cpu": 1.849, "cp": 1.293,
+                 "ppk": 0.510, "ppl": 0.510, "ppu": 1.279, "pp": 0.895}
+    for key, value in published.items():
+        assert round(getattr(cap, key), 3) == value, key
     assert round(cap.expected_within_below, 4) == 1.3448
+    assert round(cap.expected_within_above, 4) == 0.0000
     assert round(cap.expected_below, 4) == 6.2901
+    assert round(cap.expected_above, 4) == 0.0062
+    assert round(cap.expected_outside, 4) == 6.2963
+    assert cap.cpm is None  # no target, no Cpm
+
+
+def test_semiconductor_pnp1_normal_matches_jmp():
+    """Semiconductor Capability.jmp PNP1 (N=1455), individual detail report in the JMP 19.1 help:
+    https://www.jmp.com/support/help/en/19.1/jmp/individual-detail-reports.shtml
+    """
+    fitted = ce.fit_from_params("normal", {"mu": 313.0697, "sigma": 58.35353}, n=1455)
+    cap = ce.capability(DUMMY, fitted, lsl=164.39, usl=429.65, target=297.02, within_sigma=59.43013)
+    published = {"cpk": 0.654, "cpl": 0.834, "cpu": 0.654, "cp": 0.744, "cpm_within": 0.718,
+                 "ppk": 0.666, "ppl": 0.849, "ppu": 0.666, "pp": 0.758, "cpm": 0.730}
+    for key, value in published.items():
+        assert round(getattr(cap, key), 3) == value, key
+    assert round(cap.expected_within_below, 4) == 0.6179
+    assert round(cap.expected_within_above, 4) == 2.4902
+    assert round(cap.expected_below, 4) == 0.5418
+    assert round(cap.expected_above, 4) == 2.2868
+
+
+def test_process1_lognormal_matches_jmp():
+    """Process Measurements.jmp Process 1, Best Fit = Lognormal; limits 3 / 10 / 25."""
+    fitted = ce.fit_from_params("lognormal", {"mu": 2.2630009, "sigma": 0.3085345}, n=100)
+    cap = ce.capability(DUMMY, fitted, lsl=3, usl=25, target=10)
+    published = {"ppk": 1.051, "ppl": 1.139, "ppu": 1.051, "pp": 1.076, "cpm": 1.024}
+    for key, value in published.items():
+        assert round(getattr(cap, key), 3) == value, key
+    assert round(cap.expected_below, 4) == 0.0080
+    assert round(cap.expected_above, 4) == 0.0974
+    assert abs(ce.aicc(-501.2036 / 2, 2, 100) - 505.32732) < 1e-4
+    assert abs(ce.aicc(-512.79284 / 2, 2, 100) - 516.91655) < 1e-4
+
+
+def test_purity_expected_outside_matches_jmp():
+    fitted = ce.fit_from_params("weibull", {"alpha": 99.918708989, "beta": 1589.7167836})
+    cap = ce.capability(DUMMY, fitted, lsl=99.5)
+    assert round(cap.expected_outside, 5) == 0.12604

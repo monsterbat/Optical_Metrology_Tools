@@ -17,7 +17,7 @@ from src.core import capability_engine as ce
 
 # Result keys copied from capability_engine.Capability into report rows.
 CAPABILITY_FIELDS = (
-    'ppk', 'ppl', 'ppu', 'pp', 'cpm', 'cpk', 'cpl', 'cpu', 'cp', 'within_sigma',
+    'ppk', 'ppl', 'ppu', 'pp', 'cpm', 'cpk', 'cpl', 'cpu', 'cp', 'cpm_within', 'within_sigma',
     'expected_below', 'expected_above', 'expected_outside',
     'expected_within_below', 'expected_within_above', 'expected_within_outside',
     'observed_below', 'observed_above', 'observed_outside', 'approximate',
@@ -45,6 +45,7 @@ REPORT_COLUMNS = (
     ('CPL', 'cpl'),
     ('CPU', 'cpu'),
     ('CP', 'cp'),
+    ('CPM_Within', 'cpm_within'),
     ('Within_Sigma', 'within_sigma'),
     ('Expected_%_Below_LSL', 'expected_below'),
     ('Expected_%_Above_USL', 'expected_above'),

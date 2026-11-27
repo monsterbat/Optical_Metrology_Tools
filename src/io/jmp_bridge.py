@@ -26,9 +26,12 @@ from typing import Dict, Iterable, List, Optional, Sequence
 import numpy as np
 import pandas as pd
 
-# capability_engine key -> name used inside Dist( ) in JSL
+# capability_engine key -> name used inside Dist( ) in JSL.
+# Seen in official JSL examples (jsl.jmp.com): Lognormal, Weibull, Johnson, Gamma, Best Fit;
+# Normal is the default and takes no Dist() suffix. The others follow the names in
+# the launch window (JMP 19.1 "Distribution Options") and have not been run in JMP yet.
 JSL_DIST = {
-    "normal": "Normal",
+    "normal": None,
     "lognormal": "Lognormal",
     "gamma": "Gamma",
     "weibull": "Weibull",
@@ -38,10 +41,11 @@ JSL_DIST = {
     "shash": "SHASH",
     "mixture2": "Mixture of 2 Normals",
     "mixture3": "Mixture of 3 Normals",
-    "sev": "SEV",
-    "lev": "LEV",
+    "sev": "Smallest Extreme Value",
+    "lev": "Largest Extreme Value",
     "best": "Best Fit",
 }
+JSL_VERIFIED = {"normal", "lognormal", "weibull", "johnson", "gamma", "best"}
 
 _DISPLAY_TO_KEY = {
     "normal": "normal", "lognormal": "lognormal", "gamma": "gamma", "weibull": "weibull",
@@ -65,10 +69,20 @@ def key_from_display(name: str) -> str:
     return _DISPLAY_TO_KEY[clean]
 
 
-def jsl_dist_name(name_or_key: str) -> str:
-    """JSL Dist() name for an engine key or a display name; never silently falls back."""
+def jsl_dist_name(name_or_key: str) -> Optional[str]:
+    """JSL Dist() name for an engine key or a display name (None = Normal, no suffix).
+
+    Never falls back silently: an unknown name raises KeyError.
+    """
     key = name_or_key if name_or_key in JSL_DIST else key_from_display(name_or_key)
     return JSL_DIST[key]
+
+
+def jsl_process_variable(column: str, distribution: str) -> str:
+    """':Name( "col" ) & Dist( X )', or just ':Name( "col" )' for Normal."""
+    dist = jsl_dist_name(distribution)
+    var = f':Name( "{_jsl_string(column)}" )'
+    return var if dist is None else f"{var} & Dist( {dist} )"
 
 
 @dataclass
@@ -117,11 +131,12 @@ def build_capability_jsl(data_csv: str, variables: Sequence[VariableSpec], out_d
         if limits:
             limits.append("Show Limits( 1 )")
             lines.append(f'Column( dt, "{col}" ) << Set Property( "Spec Limits", {{{", ".join(limits)}}} );')
-        process_vars.append(f':Name( "{col}" ) & Dist( {jsl_dist_name(v.distribution)} )')
+        process_vars.append(jsl_process_variable(v.name, v.distribution))
     lines += [
         "pc = dt << Process Capability(",
         "\tProcess Variables( " + ", ".join(process_vars) + " ),",
         "\tMoving Range Method( Average of Moving Ranges ),",
+        '\tSpec Limits Dialog( "No (skip columns with no spec limits)" ),',
         "\tOverall Sigma Summary Report( 1 ),",
         "\tWithin Sigma Summary Report( 1 ),",
         "\tIndividual Detail Reports( 1 )",
@@ -131,7 +146,7 @@ def build_capability_jsl(data_csv: str, variables: Sequence[VariableSpec], out_d
     for table, fname in ((OVERALL_TABLE, OVERALL_CSV), (WITHIN_TABLE, WITHIN_CSV)):
         out = _jsl_string(_jsl_path(os.path.join(out_dir, fname)))
         lines.append(
-            f'Try( t = rep["{table}"][Table Box( 1 )] << Make Into Data Table; '
+            f'Try( t = rep["{table}"][Table Box( 1 )] << Make Into Data Table( Invisible( 1 ) ); '
             f't << Save( "{out}" ); Close( t, NoSave ) );'
         )
     if quit_when_done:
@@ -173,8 +188,9 @@ def run_jmp(script_path: str, jmp_path: Optional[str] = None, timeout: int = 900
     jmp_path = jmp_path or find_jmp()
     if not jmp_path:
         raise FileNotFoundError("JMP is not installed on this computer")
+    script_path = os.path.abspath(script_path)
     if jmp_path.endswith(".app"):
-        cmd = ["open", "-W", "-a", jmp_path, script_path]
+        cmd = ["open", "-g", "-W", "-a", jmp_path, script_path]
     else:
         cmd = [jmp_path, script_path]
     subprocess.run(cmd, check=True, timeout=timeout)

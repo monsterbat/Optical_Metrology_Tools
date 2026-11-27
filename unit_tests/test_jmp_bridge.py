@@ -14,8 +14,10 @@ from src.io.file_operations import convert_distribution_to_jsl, generate_jsl_var
 
 def test_every_engine_distribution_has_a_jsl_name():
     for key in ce.BEST_FIT_ORDER_19:
-        assert jb.jsl_dist_name(key)
+        assert key in jb.JSL_DIST
         assert jb.jsl_dist_name(ce.DISPLAY_NAMES[key]) == jb.JSL_DIST[key]
+    assert jb.jsl_dist_name("normal") is None  # Normal is the default: no Dist() suffix
+    assert jb.jsl_dist_name("sev") == "Smallest Extreme Value"
     assert jb.jsl_dist_name("Johnson Su (approx.)") == "Johnson"
     assert jb.jsl_dist_name("Mixture of 2 Normals (approx.)") == jb.JSL_DIST["mixture2"]
 
@@ -26,8 +28,9 @@ def test_unknown_distribution_is_an_error_not_normal():
 
 
 def test_best_fit_jsl_vars_quote_column_names():
-    text = generate_jsl_vars_string({"Lv center": "Lognormal", 'odd"name': "SHASH"})
+    text = generate_jsl_vars_string({"Lv center": "Lognormal", 'odd"name': "SHASH", "N": "Normal"})
     assert ':Name( "Lv center" ) & Dist( Lognormal )' in text
+    assert ':Name( "N" )' in text and "Dist( None )" not in text
     assert ':Name( "odd\\"name" ) & Dist( SHASH )' in text
 
 
@@ -39,7 +42,9 @@ def test_capability_script_contents(tmp_path):
     assert f'Open( "{(tmp_path / "data.csv").as_posix()}" )' in jsl
     assert 'Set Property( "Spec Limits", {LSL( 3.0 ), USL( 25.0 ), Target( 10.0 ), Show Limits( 1 )} )' in jsl
     assert 'Set Property( "Spec Limits", {USL( 9.5 ), Show Limits( 1 )} )' in jsl
-    assert ':Name( "A" ) & Dist( Lognormal )' in jsl and ':Name( "B" ) & Dist( Normal )' in jsl
+    assert ':Name( "A" ) & Dist( Lognormal )' in jsl
+    assert ':Name( "B" ) ),' in jsl or ':Name( "B" ) )' in jsl  # Normal: no Dist() suffix
+    assert 'Spec Limits Dialog( "No (skip columns with no spec limits)" )' in jsl  # never blocks unattended runs
     assert "Moving Range Method( Average of Moving Ranges )" in jsl
     assert jb.OVERALL_TABLE in jsl and jb.WITHIN_TABLE in jsl
     assert (tmp_path / jb.OVERALL_CSV).as_posix() in jsl
@@ -91,7 +96,7 @@ def test_run_jmp_commands(monkeypatch):
     jb.run_jmp("/tmp/s.jsl", r"C:\Program Files\JMP\JMPPRO\19\jmp.exe")
     jb.run_jmp("/tmp/s.jsl", "/Applications/JMP 19.app")
     assert calls[0] == [r"C:\Program Files\JMP\JMPPRO\19\jmp.exe", "/tmp/s.jsl"]
-    assert calls[1] == ["open", "-W", "-a", "/Applications/JMP 19.app", "/tmp/s.jsl"]
+    assert calls[1] == ["open", "-g", "-W", "-a", "/Applications/JMP 19.app", "/tmp/s.jsl"]
 
 
 def test_run_without_jmp_raises(monkeypatch):

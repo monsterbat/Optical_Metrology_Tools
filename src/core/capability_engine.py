@@ -649,6 +649,7 @@ class Capability:
     ppu: Optional[float] = None
     pp: Optional[float] = None
     cpm: Optional[float] = None
+    cpm_within: Optional[float] = None
     cpk: Optional[float] = None
     cpl: Optional[float] = None
     cpu: Optional[float] = None
@@ -738,7 +739,7 @@ def capability(x, fitted: FitResult, lsl=None, usl=None, target=None,
         sw = within_sigma if within_sigma is not None else moving_range_sigma(x_all[np.isfinite(x_all)])
         cap.within_sigma = sw
         if sw and sw > 0:
-            cap.cpl, cap.cpu, cap.cp, _ = _normal_side_indices(mu, sw, lsl, usl, target)
+            cap.cpl, cap.cpu, cap.cp, cap.cpm_within = _normal_side_indices(mu, sw, lsl, usl, target)
             cap.cpk = _min_present(cap.cpl, cap.cpu)
             wb = float(stats.norm.cdf(lsl, mu, sw)) * 100 if lsl is not None else 0.0
             wa = float(stats.norm.sf(usl, mu, sw)) * 100 if usl is not None else 0.0

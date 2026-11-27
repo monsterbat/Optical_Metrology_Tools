@@ -748,9 +748,6 @@ def calculate_multiple_aicc(data, selected_columns, file_path):
                     best_name, best_aicc = sorted_results[0]
                     result_text.insert(tk.END, f"\n✅ 最佳分布: {best_name} (AICc = {best_aicc:.3f})\n")
                     
-                    # 特殊提示
-                    if "GAMMA" in column_name.upper():
-                        result_text.insert(tk.END, f"💡 注意: GAMMA 欄位已自動應用 JMP 修正邏輯\n")
                 else:
                     result_text.insert(tk.END, f"❌ 無法計算任何分布的 AICc 值\n")
                 
@@ -920,19 +917,9 @@ def load_jmp_file(file_path):
     return None
 
 def convert_distribution_to_jsl(dist_name):
-    """將分布名稱轉換為JSL格式"""
-    conversion_map = {
-        "Normal": "Normal",
-        "LogNormal": "Lognormal", 
-        "Exponential": "Exponential",
-        "Gamma": "Gamma",
-        "Weibull": "Weibull",
-        "Johnson Sb": "Johnson",
-        "SHASH": "Normal",  # SHASH在JSL中可能不直接支援，暫用Normal
-        "Mixture of 2 Normals": "Normal",  # 混合分布暫用Normal
-        "Mixture of 3 Normals": "Normal"   # 混合分布暫用Normal
-    }
-    return conversion_map.get(dist_name, "Normal")
+    """JSL Dist() name for a distribution; raises instead of silently using Normal."""
+    from src.io.jmp_bridge import jsl_dist_name
+    return jsl_dist_name(dist_name)
 
 def generate_jsl_vars_string(best_distributions):
     """生成JSL變數字串"""
@@ -940,7 +927,8 @@ def generate_jsl_vars_string(best_distributions):
     
     for column_name, dist_name in best_distributions.items():
         jsl_dist = convert_distribution_to_jsl(dist_name)
-        jsl_var = f":{column_name} & Dist( {jsl_dist} )"
+        safe_name = column_name.replace('"', '\\"')
+        jsl_var = f':Name( "{safe_name}" ) & Dist( {jsl_dist} )'
         jsl_vars.append(jsl_var)
     
     # 組合成JSL格式

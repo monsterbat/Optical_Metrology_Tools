@@ -14,6 +14,7 @@ import numpy as np
 from typing import Dict, Tuple, Optional
 from src.core.pc_calculator import ProcessCapabilityCalculator
 from src.core import capability_engine as ce
+from src.io import jmp_bridge
 
 
 class PCPreviewDialog:
@@ -43,7 +44,7 @@ class PCPreviewDialog:
         """創建對話框界面"""
         self.dialog = tk.Toplevel(self.parent)
         self.dialog.title("Process Capability Preview")
-        self.dialog.geometry("1450x620")
+        self.dialog.geometry("1500x620")
         self.dialog.grab_set()
         
         # 主框架
@@ -65,7 +66,7 @@ class PCPreviewDialog:
                                 text=("Best Fit = lowest AICc among the JMP Process Capability candidates. "
                                       "Non-normal indices use the percentile method. "
                                       "Cpk uses within sigma (average moving range / 1.128) and exists only for Normal, as in JMP."),
-                                font=("Arial", 9), fg="gray25")
+                                font=("Arial", 9), fg="#8a8a8a")
         method_label.pack(pady=(0, 10))
         
         # 創建表格框架
@@ -81,7 +82,7 @@ class PCPreviewDialog:
 
         column_configs = {
             'Variable': ('Process', 120),
-            'Distribution': ('Distribution', 160),
+            'Distribution': ('Distribution', 210),
             'LSL': ('LSL', 70),
             'Target': ('Target', 70),
             'USL': ('USL', 70),
@@ -134,6 +135,11 @@ class PCPreviewDialog:
                             command=self._show_distribution_plots,
                             font=("Arial", 11), width=15)
         plot_btn.pack(side="left", padx=(0, 10))
+
+        jmp_btn = tk.Button(button_frame, text="Compare with JMP",
+                            command=self._compare_with_jmp,
+                            font=("Arial", 11), width=16)
+        jmp_btn.pack(side="left", padx=(0, 10))
         
         # 確認按鈕
         confirm_btn = tk.Button(button_frame, text="Confirm & Generate", 
@@ -479,6 +485,144 @@ class PCPreviewDialog:
         except Exception as e:
             messagebox.showerror("Error", f"Error occurred while generating report:\n{str(e)}")
     
+    # ------------------------------------------------------------------
+    # Side-by-side check against JMP
+    # ------------------------------------------------------------------
+
+    def _jmp_variable_specs(self):
+        """One VariableSpec per analysed variable, with the distribution selected here."""
+        specs = []
+        for variable, result in self.pc_results.items():
+            specs.append(jmp_bridge.VariableSpec(
+                name=variable,
+                distribution=self.current_selections.get(variable, "best"),
+                lsl=result.get('lsl'), usl=result.get('usl'), target=result.get('target')))
+        return specs
+
+    def _compare_with_jmp(self):
+        """Run JMP here if it is installed, or hand a script to someone who has JMP."""
+        if not self.pc_results:
+            messagebox.showwarning("Warning", "No results to compare")
+            return
+        jmp_path = jmp_bridge.find_jmp()
+        win = tk.Toplevel(self.dialog)
+        win.title("Compare with JMP")
+        win.geometry("640x300")
+        status = (f"JMP found: {jmp_path}" if jmp_path else
+                  "JMP is not installed on this computer. Save the script, run it on a computer "
+                  "with JMP, then load the CSV files it writes.")
+        tk.Label(win, text=status, wraplength=600, justify="left", font=("Arial", 10)).pack(padx=15, pady=15)
+        tk.Label(win, text=("JMP uses the same data rows and the distribution selected in this table, "
+                            "so the two results can be compared value by value."),
+                 wraplength=600, justify="left", font=("Arial", 9), fg="#8a8a8a").pack(padx=15)
+        btns = tk.Frame(win)
+        btns.pack(pady=20)
+        run_btn = tk.Button(btns, text="Run in JMP now", width=16,
+                            command=lambda: self._run_jmp_now(win, jmp_path))
+        run_btn.pack(side="left", padx=6)
+        if not jmp_path:
+            run_btn.config(state="disabled")
+        tk.Button(btns, text="Save script for JMP...", width=18,
+                  command=self._save_jmp_package).pack(side="left", padx=6)
+        tk.Button(btns, text="Load JMP results...", width=18,
+                  command=self._load_jmp_results).pack(side="left", padx=6)
+        tk.Button(win, text="Close", width=10, command=win.destroy).pack(pady=(0, 10))
+
+    def _analysed_data(self) -> pd.DataFrame:
+        return self.core.processed_data[list(self.pc_results.keys())]
+
+    def _run_jmp_now(self, parent, jmp_path):
+        import tempfile
+        import threading
+        folder = tempfile.mkdtemp(prefix="omt_jmp_")
+        specs = self._jmp_variable_specs()
+        data = self._analysed_data()
+        state = {}
+
+        def work():
+            try:
+                state['tables'] = jmp_bridge.run_capability_in_jmp(data, specs, folder, jmp_path)
+            except Exception as e:  # reported in the UI thread below
+                state['error'] = e
+
+        def poll():
+            if thread.is_alive():
+                parent.after(500, poll)
+                return
+            parent.config(cursor="")
+            if 'error' in state:
+                messagebox.showerror("JMP", f"JMP run failed:\n{state['error']}\n\nFiles: {folder}")
+                return
+            self._show_jmp_comparison(list(state['tables'].values()), source=folder)
+
+        parent.config(cursor="watch")
+        thread = threading.Thread(target=work, daemon=True)
+        thread.start()
+        parent.after(500, poll)
+
+    def _save_jmp_package(self):
+        from tkinter import filedialog
+        folder = filedialog.askdirectory(title="Folder for the JMP script and data")
+        if not folder:
+            return
+        files = jmp_bridge.write_jmp_package(self._analysed_data(), self._jmp_variable_specs(), folder)
+        messagebox.showinfo(
+            "JMP script saved",
+            "Open this script in JMP and run it:\n"
+            f"{files['script']}\n\n"
+            "It writes jmp_overall.csv and jmp_within.csv into the same folder. "
+            "Then click 'Load JMP results...' and pick those files.")
+
+    def _load_jmp_results(self):
+        from tkinter import filedialog
+        paths = filedialog.askopenfilenames(title="JMP summary CSV files",
+                                            filetypes=[("CSV files", "*.csv"), ("All files", "*.*")])
+        if not paths:
+            return
+        try:
+            tables = [jmp_bridge.read_jmp_summary(p) for p in paths]
+        except Exception as e:
+            messagebox.showerror("Error", f"Could not read JMP results:\n{e}")
+            return
+        self._show_jmp_comparison(tables, source=", ".join(paths))
+
+    def _show_jmp_comparison(self, tables, source=""):
+        table = jmp_bridge.compare(self.pc_results, tables)
+        win = tk.Toplevel(self.dialog)
+        win.title("Ours vs JMP")
+        win.geometry("820x520")
+        matched = int(table["Match"].sum()) if len(table) else 0
+        tk.Label(win, text=f"{matched} of {len(table)} values match within tolerance "
+                           f"(indices ±{jmp_bridge.DEFAULT_TOLERANCE['index']}, "
+                           f"percent ±{jmp_bridge.DEFAULT_TOLERANCE['percent']})",
+                 font=("Arial", 11, "bold")).pack(pady=(10, 2))
+        tk.Label(win, text=f"JMP results: {source}", font=("Arial", 9), fg="#8a8a8a",
+                 wraplength=780).pack(pady=(0, 8))
+        cols = list(table.columns)
+        tree = ttk.Treeview(win, columns=cols, show='headings', height=18)
+        for c in cols:
+            tree.heading(c, text=c)
+            tree.column(c, width=120, anchor='center')
+        for _, r in table.iterrows():
+            tree.insert('', 'end', values=(r['Variable'], r['Metric'], f"{r['Ours']:.6f}", f"{r['JMP']:.6f}",
+                                           f"{r['Difference']:+.6f}", "yes" if r['Match'] else "NO"))
+        tree.pack(fill="both", expand=True, padx=10)
+        win.lift()
+        win.focus_force()
+
+        def export():
+            from tkinter import filedialog
+            path = filedialog.asksaveasfilename(defaultextension=".csv", initialfile="ours_vs_jmp.csv",
+                                                filetypes=[("CSV files", "*.csv")])
+            if path:
+                table.to_csv(path, index=False, encoding="utf-8-sig")
+
+        bar = tk.Frame(win)
+        bar.pack(pady=8)
+        tk.Button(bar, text="Export to CSV", command=export, width=14).pack(side="left", padx=6)
+        tk.Button(bar, text="Close", command=win.destroy, width=10).pack(side="left", padx=6)
+        return table
+
     def _show_distribution_plots(self):
         """顯示分布比較圖"""
         selected_item = self.tree.selection()[0] if self.tree.selection() else None

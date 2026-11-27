@@ -14,8 +14,9 @@
 app/                進入點。三個版本:完整版、純 Python 版、JMP 版
  └─ src/ui/         畫面(tkinter)。每個對話框一個檔
      └─ src/core/   算的部分,⛔ 不碰畫面
-         · pc_calculator          製程能力 Ppk / Cpk
-         · aicc_calculator        用 AICc 挑最適分布
+         · capability_engine      擬合、Best Fit、製程能力指標(對齊 JMP)
+         · pc_calculator          報告與 Excel(呼叫 engine)
+         · distribution_fitter    AICc 排序(呼叫 engine,保留舊介面)
          · data_processor         讀檔、去重複、排離群
          · box_plot_analyzer      盒鬚圖
          · correlation_analyzer   相關性與迴歸
@@ -45,3 +46,27 @@ config/             變數預設組合(範例值)
 
 `test_data/`、`docs/`、根目錄的 `*.xlsx`、`temp/`、`dist/`、`build/` 都被排除。
 真實量測資料留在本機,repo 裡只有程式。
+
+## 製程能力怎麼算(對齊 JMP)
+
+目標是跟 JMP 的 Process Capability 算出一樣的數字。規則全部來自 JMP 官方說明書
+(Statistical Details for Process Capability、Continuous Fit Distributions,18–19 版):
+
+| 項目 | 做法 |
+|---|---|
+| 候選分布 | Normal、Beta、Exponential、Gamma、Johnson、LEV、Lognormal、2/3 個常態混合、SHASH、SEV、Weibull(SEV、LEV 是 JMP 19 才有,可切回 18) |
+| 門檻 | 不帶門檻。Gamma、Lognormal、Weibull 要 x>0,Exponential 要 x≥0,Beta 要 0<x<1 |
+| 估參數 | Normal 用不偏標準差(n−1),−2LogLikelihood 也用它;其他用最大概似;Johnson 用 Slifker–Shapiro 分位數法 |
+| 挑分布 | AICc = −2logL + 2k + 2k(k+1)/(n−k−1),最小者 |
+| 非常態指標 | 分位數法:P0.135%、P50%、P99.865%;Cpm 用擬合分布的平均與標準差 |
+| 常態 | Ppk 用整體 s;Cpk 用組內 sigma = 相鄰差絕對值平均 ÷ 1.128,照資料原始順序 |
+| 負值 | 不裁切。平均在規格外時 Ppk 是負的 |
+
+驗證:`unit_tests/test_jmp_examples.py` 用 JMP 說明書範例公布的參數與 −2LogLikelihood 重算,
+Ppk、Ppl、Ppu、Pp、Cpm、預期超規比例、11 種分布的 AICc 都跟 JMP 一致。
+
+**標成 approx. 的兩種**:Johnson 與常態混合。JMP 沒有公開 Johnson 分位數配對的細節,
+也沒有公開混合常態的起始值,這兩種可能跟 JMP 有小差異。要確認就用「Compare with JMP」。
+
+**對照 JMP**:預覽視窗的「Compare with JMP」產生一支 JSL,用同一份資料、同一個分布在 JMP 跑,
+匯出摘要表,再逐項比對。這台電腦有 JMP 就直接跑;沒有就存成檔案交給有 JMP 的人跑。

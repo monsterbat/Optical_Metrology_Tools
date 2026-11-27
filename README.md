@@ -8,12 +8,12 @@ Designed for engineers working with optical metrology data, this tool automates 
 
 | Feature | Description |
 |---|---|
-| **Process Capability (PPK)** | Calculate Ppk/Cpk indices with customizable spec limits (LSL, USL, Target) |
-| **Best Fit Distribution** | AICc-based distribution fitting (Normal, LogNormal, Gamma, Weibull, Exponential) |
+| **Process Capability (PPK)** | Ppk, Ppl, Ppu, Pp, Cpm for any fitted distribution (percentile method); Cpk/Cp from within sigma (moving range) for Normal — the same rules as JMP's Process Capability platform |
+| **Best Fit Distribution** | AICc ranking of JMP's 12 Best Fit candidates: Normal, Lognormal, Gamma, Weibull, Exponential, Beta, Johnson, SHASH, Mixture of 2/3 Normals, SEV, LEV |
 | **Box Plot Analysis** | Interactive box plot visualization with spec limit overlay |
 | **Correlation Analysis** | Scatter plots with regression fitting and R² calculation |
 | **Data Preprocessing** | Duplicate removal (AAB logic), outlier exclusion (quantile-based) |
-| **JMP Integration** | Generate JMP-compatible JSL scripts; read JMP exports as CSV or Excel |
+| **JMP Integration** | Generate JMP-compatible JSL scripts; run the same analysis in JMP (or hand the script to someone who has JMP) and compare every index side by side |
 | **Excel Report Export** | One-click export of analysis results to formatted Excel reports |
 | **Spec Limit Setup** | GUI-based specification limit management for multiple variables |
 
@@ -28,9 +28,9 @@ Optical_Metrology_Tools/
 ├── src/
 │   ├── core/               # Core computation modules
 │   │   ├── pc_calculator.py        # Process Capability calculator
-│   │   ├── aicc_calculator.py      # AICc distribution fitting
 │   │   ├── data_processor.py       # Data loading & preprocessing
-│   │   ├── distribution_fitter.py  # Statistical distribution fitting
+│   │   ├── capability_engine.py    # JMP-aligned fitting, Best Fit and capability indices
+│   │   ├── distribution_fitter.py  # AICc ranking (wrapper over the engine)
 │   │   ├── box_plot_analyzer.py    # Box plot analysis engine
 │   │   └── correlation_analyzer.py # Correlation analysis engine
 │   ├── ui/                 # GUI components (tkinter)
@@ -98,12 +98,12 @@ This project is for personal and educational purposes.
 
 | 功能 | 說明 |
 |---|---|
-| **製程能力 (PPK)** | 計算 Ppk/Cpk 指標，支援自訂規格限制 (LSL、USL、Target) |
-| **最佳擬合分佈** | 基於 AICc 的分佈擬合（Normal、LogNormal、Gamma、Weibull、Exponential） |
+| **製程能力 (PPK)** | 任何擬合分布都算 Ppk、Ppl、Ppu、Pp、Cpm(分位數法);常態另算組內 sigma(移動全距)的 Cpk、Cp,規則與 JMP 的 Process Capability 相同 |
+| **最佳擬合分佈** | 用 AICc 排序 JMP 的 12 種 Best Fit 候選:Normal、Lognormal、Gamma、Weibull、Exponential、Beta、Johnson、SHASH、2/3 個常態混合、SEV、LEV |
 | **箱形圖分析** | 互動式箱形圖視覺化，可疊加規格限制線 |
 | **相關性分析** | 散佈圖搭配迴歸擬合及 R² 計算 |
 | **數據前處理** | 重複值移除（AAB 邏輯）、異常值排除（分位數法） |
-| **JMP 整合** | 產生 JMP 相容的 JSL 腳本；讀取 JMP 匯出的 CSV 或 Excel |
+| **JMP 整合** | 產生 JMP 相容的 JSL 腳本;在 JMP 跑同一份分析(或把腳本交給有 JMP 的人),逐項對照兩邊的數字 |
 | **Excel 報告匯出** | 一鍵匯出格式化的分析結果至 Excel |
 | **規格限制設定** | 圖形介面管理多變數的規格限制 |
 

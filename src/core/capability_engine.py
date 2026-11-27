@@ -285,7 +285,7 @@ def _result(key, params, k, x, dist, approximate=False, note=""):
 
 def fit_normal(x) -> Optional[FitResult]:
     x = _clean(x)
-    if len(x) < 2:
+    if len(x) < 2 or np.ptp(x) == 0:
         return None
     mu, s = float(np.mean(x)), float(np.std(x, ddof=1))
     if not s > 0:
@@ -295,7 +295,7 @@ def fit_normal(x) -> Optional[FitResult]:
 
 def fit_lognormal(x) -> Optional[FitResult]:
     x = _clean(x)
-    if len(x) < 2 or np.any(x <= 0):
+    if len(x) < 2 or np.any(x <= 0) or np.ptp(x) == 0:
         return None
     lx = np.log(x)
     mu = float(lx.mean())
@@ -307,7 +307,7 @@ def fit_lognormal(x) -> Optional[FitResult]:
 
 def fit_exponential(x) -> Optional[FitResult]:
     x = _clean(x)
-    if len(x) < 2 or np.any(x < 0) or not np.mean(x) > 0:
+    if len(x) < 2 or np.any(x < 0) or not np.mean(x) > 0 or np.ptp(x) == 0:
         return None
     sigma = float(np.mean(x))
     return _result("exponential", {"sigma": sigma}, 1, x, stats.expon(0, sigma))
@@ -315,7 +315,7 @@ def fit_exponential(x) -> Optional[FitResult]:
 
 def fit_gamma(x) -> Optional[FitResult]:
     x = _clean(x)
-    if len(x) < 2 or np.any(x <= 0):
+    if len(x) < 2 or np.any(x <= 0) or np.ptp(x) == 0:
         return None
     m = float(np.mean(x))
     s = math.log(m) - float(np.mean(np.log(x)))
@@ -625,6 +625,8 @@ def fit(x, key: str) -> Optional[FitResult]:
 def best_fit(x, candidates: Optional[Sequence[str]] = None, jmp_version: int = 19) -> List[FitResult]:
     """All available fits sorted by AICc ascending (first = JMP Best Fit)."""
     keys = list(candidates) if candidates else (BEST_FIT_ORDER_19 if jmp_version >= 19 else BEST_FIT_ORDER_18)
+    if np.ptp(_clean(x)) == 0:  # no variation: capability is undefined, as in JMP
+        return []
     fits = [f for f in (fit(x, k) for k in keys) if f is not None and np.isfinite(f.aicc)]
     return sorted(fits, key=lambda f: f.aicc)
 

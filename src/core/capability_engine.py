@@ -712,8 +712,12 @@ def _normal_side_indices(mu, sigma, lsl, usl, target):
     return lo, hi, both, cpm
 
 
-def capability(x, fitted: FitResult, lsl=None, usl=None, target=None) -> Capability:
-    """Capability indices for data x with an already fitted distribution."""
+def capability(x, fitted: FitResult, lsl=None, usl=None, target=None,
+               within_sigma: Optional[float] = None) -> Capability:
+    """Capability indices for data x with an already fitted distribution.
+
+    within_sigma overrides the moving-range estimate (e.g. a historical sigma).
+    """
     x_all = np.asarray(x, dtype=float).ravel()
     x = _clean(x_all)
     cap = Capability(fitted.name, len(x), float(np.mean(x)), float(np.std(x, ddof=1)) if len(x) > 1 else float("nan"),
@@ -731,7 +735,7 @@ def capability(x, fitted: FitResult, lsl=None, usl=None, target=None) -> Capabil
         cap.ppl, cap.ppu, cap.pp, cap.cpm = _normal_side_indices(mu, sigma, lsl, usl, target)
         cap.ppk = _min_present(cap.ppl, cap.ppu)
         cap.method = "Normal"
-        sw = moving_range_sigma(x_all[np.isfinite(x_all)])
+        sw = within_sigma if within_sigma is not None else moving_range_sigma(x_all[np.isfinite(x_all)])
         cap.within_sigma = sw
         if sw and sw > 0:
             cap.cpl, cap.cpu, cap.cp, _ = _normal_side_indices(mu, sw, lsl, usl, target)

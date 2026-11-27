@@ -102,3 +102,18 @@ def test_param_counts_match_fitters():
             continue
         expected = 3 if key == "johnson" and f.params.get("family") == "Sl" else ce.PARAM_COUNT[key]
         assert f.k == expected, key
+
+
+def test_pickles_acid_normal_within_and_overall_match_jmp():
+    """Pickles.jmp Acid: N=24, mean 10.56667, within sigma 1.159801, overall sigma 1.676608.
+
+    https://www.jmp.com/support/help/en/19.1/jmp/example-of-process-capability.shtml
+    JMP reports Cpk 0.738, Ppk 0.510, expected % below LSL 1.3448 (within) and 6.2901 (overall);
+    those three numbers all imply LSL = 8.
+    """
+    fitted = ce.fit_from_params("normal", {"mu": 10.56667, "sigma": 1.676608}, n=24)
+    cap = ce.capability(DUMMY, fitted, lsl=8, within_sigma=1.159801)
+    assert round(cap.cpk, 3) == 0.738
+    assert round(cap.ppk, 3) == 0.510
+    assert round(cap.expected_within_below, 4) == 1.3448
+    assert round(cap.expected_below, 4) == 6.2901

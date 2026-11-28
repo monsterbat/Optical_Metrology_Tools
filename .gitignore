@@ -8,7 +8,6 @@ __pycache__/
 *.egg-info/
 *.egg-info
 .installed.cfg
-*.egg-info/
 dist/
 build/
 eggs/
@@ -17,7 +16,6 @@ bin/
 var/
 sdist/
 develop-eggs/
-.installed.cfg
 lib/
 lib64/
 venv/
@@ -26,8 +24,6 @@ venv/
 ENV/
 
 # PyInstaller 相關
-build/
-dist/
 #*.spec
 *.manifest
 *.toc
@@ -35,7 +31,6 @@ dist/
 # IDE 相關
 .cursor/
 .cursorrules
-.cursor/
 .vscode/
 .idea/
 *.swp
@@ -61,9 +56,6 @@ desktop.ini
 *.log
 *.tmp
 *.bak
-*.swp
-*.swo
-*~
 logs/
 temp/
 tmp/
@@ -98,7 +90,6 @@ coverage.xml
 .hypothesis/
 
 # 內部文件（SOP 等不公開文件）
-docs/
 
 # 專案特定忽略
 jmp_script/change_col_type.py

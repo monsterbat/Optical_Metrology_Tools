@@ -64,7 +64,7 @@ class PythonPCUI:
     
     def create_variable_selection_ui(self, parent):
         """創建分析變數選擇UI"""
-        frame = tk.LabelFrame(parent, text="Step 2: Quick Data Source You Are Analyzed", padx=5, pady=5)
+        frame = tk.LabelFrame(parent, text="Step 2: Choose the Data Source to Analyze", padx=5, pady=5)
         frame.pack(fill="x", pady=(0, 10))
         
         # 下拉選單和自訂按鈕
@@ -830,6 +830,16 @@ class PythonPCUI:
             messagebox.showerror("Error", "No spec limits loaded")
             return
         
+        try:
+            from src.qt.launcher import launch_report, qt_available
+            if qt_available():
+                launch_report(self.core.processed_data, self.core.limits_data,
+                              self.core.get_analysis_variables(), title=self.core.file_name or "")
+                self.log_status("Process Capability report opened in a new window")
+                return
+        except Exception as e:  # fall back to the classic preview below
+            self.log_status(f"New report window unavailable ({e}); using the classic preview")
+
         try:
             self.log_status("🔄 Opening Process Capability preview...")
             

@@ -27,7 +27,6 @@ a = Analysis(
         'src.core.data_processor',
         'src.core.pc_calculator',
         'src.core.distribution_fitter',
-        'src.core.aicc_calculator',
         'src.core.box_plot_analyzer',
         'src.core.correlation_analyzer',
         
@@ -116,7 +115,7 @@ app = BUNDLE(
     coll,
     name='Optical Data Analysis Tools.app',
     icon=None,
-    bundle_identifier='com.yourcompany.opticaldataanalysis',
+    bundle_identifier='com.monsterbat.opticalmetrologytools.python',
     info_plist={
         'CFBundleName': 'Optical Data Analysis Tools',
         'CFBundleDisplayName': 'Optical Data Analysis Tools',

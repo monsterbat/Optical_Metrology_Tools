@@ -139,7 +139,7 @@ def generate_jsl_file(limits_data, source_file_path=None):
                 return None
             try:
                 return float(value)
-            except:
+            except (TypeError, ValueError):
                 return None
         
         lsl_val = format_value(lsl)

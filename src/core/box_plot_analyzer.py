@@ -32,8 +32,8 @@ class BoxPlotAnalyzer:
         try:
             plt.rcParams['font.sans-serif'] = ['Arial Unicode MS', 'Microsoft JhengHei', 'SimHei']
             plt.rcParams['axes.unicode_minus'] = False
-        except:
-            pass
+        except Exception as e:
+            print(f"Font setup skipped: {e}")
     
     def create_box_plot(self, 
                        data: pd.DataFrame, 

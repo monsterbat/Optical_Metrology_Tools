@@ -3,7 +3,7 @@
 # 打包指令: pyinstaller jmp_version.spec
 
 a = Analysis(
-    ['app/main_JMP.py'],  # ← 指向 JMP 版本的主程式
+    ['app/main_jmp.py'],  # ← 指向 JMP 版本的主程式
     pathex=[],
     binaries=[],
     datas=[
@@ -19,7 +19,6 @@ a = Analysis(
         ('scripts/jsl/spec_setup.jsl', 'scripts/jsl'),
         ('scripts/jsl/open_file.jsl', 'scripts/jsl'),
         ('scripts/jsl/export_non_excluded_data.jsl', 'scripts/jsl'),
-        ('docs/Data Analysis Tools SOP.pdf', 'docs'),
         ],
     hiddenimports=[
         'modules.core.file_operations', 
@@ -69,7 +68,7 @@ app = BUNDLE(
     exe,
     name='Data Analysis Tools (JMP).app',
     icon=None,
-    bundle_identifier='com.yourcompany.dataanalysistools.jmp',
+    bundle_identifier='com.monsterbat.opticalmetrologytools.jmp',
     info_plist={
         'NSPrincipalClass': 'NSApplication',
         'NSHighResolutionCapable': 'True',

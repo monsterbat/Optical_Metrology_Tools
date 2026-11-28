@@ -1,8 +1,11 @@
 # 主要依賴
-tkinter==0.1.0  # 注意：tkinter通常是Python自帶的，不需要單獨安裝
 pillow==11.2.1  # 用於圖像處理
 pandas==2.2.3  # 資料處理
 openpyxl==3.1.2  # Excel 檔案讀取
+
+# 新版報告視窗(PySide6)
+PySide6==6.12.0  # Qt for Python, LGPL-3.0
+pyqtgraph==0.14.0  # 互動圖表
 
 # 科學計算和統計分析依賴
 numpy==1.26.4  # 數值計算

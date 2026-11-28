@@ -831,6 +831,16 @@ class PythonPCUI:
             return
         
         try:
+            from src.qt.launcher import launch_report, qt_available
+            if qt_available():
+                launch_report(self.core.processed_data, self.core.limits_data,
+                              self.core.get_analysis_variables(), title=self.core.file_name or "")
+                self.log_status("Process Capability report opened in a new window")
+                return
+        except Exception as e:  # fall back to the classic preview below
+            self.log_status(f"New report window unavailable ({e}); using the classic preview")
+
+        try:
             self.log_status("🔄 Opening Process Capability preview...")
             
             # 開啟預覽對話框

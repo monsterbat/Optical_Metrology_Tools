@@ -44,6 +44,14 @@ Optical_Metrology_Tools/
 
 ## 🚀 Quick Start
 
+### Capability report window (PySide6)
+
+```bash
+python app/main_report.py --data measurements.csv --limits limits.csv
+```
+
+A JMP-style report: outline, summary table, Ppk index plot with an adjustable goal (1.00 / 1.33 / 1.67), and one section per variable with the histogram, fitted curve, spec lines, indices, nonconformance and a distribution comparison you can click to switch distributions. The classic window's **Process Capability** button opens it too.
+
 ### Prerequisites
 
 - Python 3.12+ recommended
@@ -108,6 +116,14 @@ This project is for personal and educational purposes.
 | **規格限制設定** | 圖形介面管理多變數的規格限制 |
 
 ## 🚀 快速開始
+
+### 製程能力報告視窗(PySide6)
+
+```bash
+python app/main_report.py --data measurements.csv --limits limits.csv
+```
+
+照 JMP 報表的結構:左邊大綱、總表、Ppk 長條圖(目標可切 1.00 / 1.33 / 1.67),每個變數一區,有直方圖、擬合曲線、規格線、各項指標、不良率,以及可以點選換分布的分布比較表。舊畫面的 **Process Capability** 按鈕也會開這個視窗。
 
 ### 環境需求
 

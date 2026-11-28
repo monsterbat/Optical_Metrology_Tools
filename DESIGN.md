@@ -11,8 +11,9 @@
 ## 三層
 
 ```
-app/                進入點。三個版本:完整版、純 Python 版、JMP 版
- └─ src/ui/         畫面(tkinter)。每個對話框一個檔
+app/                進入點。三個版本:完整版、純 Python 版、JMP 版;main_report.py 是新的報告視窗
+ └─ src/qt/         新畫面(PySide6)。report_model 不含 Qt,可單獨測試;report_window 只負責畫
+ └─ src/ui/         舊畫面(tkinter),逐階段換掉
      └─ src/core/   算的部分,⛔ 不碰畫面
          · capability_engine      擬合、Best Fit、製程能力指標(對齊 JMP)
          · pc_calculator          報告與 Excel(呼叫 engine)

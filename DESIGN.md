@@ -12,7 +12,7 @@
 
 ```
 app/                進入點。三個版本:完整版、純 Python 版、JMP 版;main_report.py 是新的報告視窗
- └─ src/qt/         新畫面(PySide6)。report_model 不含 Qt,可單獨測試;report_window 只負責畫
+ └─ src/qt/         新畫面(PySide6)。workspace_model、report_model 不含 Qt,可單獨測試;main_window、report_window 只負責畫
  └─ src/ui/         舊畫面(tkinter),逐階段換掉
      └─ src/core/   算的部分,⛔ 不碰畫面
          · capability_engine      擬合、Best Fit、製程能力指標(對齊 JMP)

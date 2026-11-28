@@ -44,6 +44,14 @@ Optical_Metrology_Tools/
 
 ## 🚀 Quick Start
 
+### Main window (PySide6)
+
+```bash
+python app/main_qt.py
+```
+
+One window from opening a file to the report: toolbar, a step panel that ticks off Data / Variables / Clean / Spec limits / Analyze, the data grid with tabs for spec limits, excluded rows (with the reason) and the log, and a column panel to edit spec limits and pick a distribution. Outlier exclusion previews the rows before removing them. Drop a CSV or Excel file on the window to open it.
+
 ### Capability report window (PySide6)
 
 ```bash
@@ -116,6 +124,14 @@ This project is for personal and educational purposes.
 | **規格限制設定** | 圖形介面管理多變數的規格限制 |
 
 ## 🚀 快速開始
+
+### 主畫面(PySide6)
+
+```bash
+python app/main_qt.py
+```
+
+一個視窗從開檔做到出報告:工具列、左邊步驟會打勾(資料、欄位、清理、規格、分析)、中間資料表(另有規格、被排除的列與原因、紀錄三個分頁)、右邊欄位面板可以直接改規格和指定分布。排除異常值前會先列出會刪掉哪幾列。把 CSV 或 Excel 拖到視窗上就能開。
 
 ### 製程能力報告視窗(PySide6)
 

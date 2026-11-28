@@ -75,10 +75,15 @@ class ReportModel:
 
     def __init__(self, data: pd.DataFrame, limits: Optional[pd.DataFrame] = None,
                  variables: Optional[Sequence[str]] = None, jmp_version: int = 19,
-                 goal: float = DEFAULT_GOAL):
+                 goal: float = DEFAULT_GOAL, distributions: Optional[Dict[str, str]] = None):
+        """distributions: optional {variable: distribution key}; others use Best Fit.
+        A requested distribution that cannot be fitted to the data falls back to
+        Best Fit and is listed in ``fallbacks``."""
         self.jmp_version = jmp_version
         self.goal = goal
         self.skipped: Dict[str, str] = {}
+        self.fallbacks: Dict[str, str] = {}
+        wanted = distributions or {}
         self.variables: Dict[str, VariableReport] = {}
         names = list(variables) if variables else [c for c in data.columns if pd.api.types.is_numeric_dtype(data[c])]
         for name in names:
@@ -94,7 +99,14 @@ class ReportModel:
                 self.skipped[name] = "no distribution could be fitted"
                 continue
             lsl, usl, target = spec_for(limits, name)
-            self.variables[name] = VariableReport(name, values, lsl, usl, target, fits, fits[0].key)
+            chosen = fits[0].key
+            want = wanted.get(name)
+            if want:
+                if want in {f.key for f in fits}:
+                    chosen = want
+                else:
+                    self.fallbacks[name] = want
+            self.variables[name] = VariableReport(name, values, lsl, usl, target, fits, chosen)
 
     def names(self) -> List[str]:
         return list(self.variables)

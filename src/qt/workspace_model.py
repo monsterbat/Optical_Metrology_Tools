@@ -21,9 +21,13 @@ import numpy as np
 import pandas as pd
 
 from src.core.data_processor import PythonPCCore
+from src.core import capability_engine as ce
 from src.qt.report_model import ReportModel
 
 LIMIT_COLUMNS = ["Variable", "LSL", "USL", "Target"]
+DIST_NAME = dict(ce.DISPLAY_NAMES)                                  # key -> display name
+DIST_KEY = {v.lower(): k for k, v in ce.DISPLAY_NAMES.items()}       # display name -> key
+DIST_KEY.update({k: k for k in ce.DISPLAY_NAMES})                    # keys are accepted too
 
 
 @dataclass
@@ -177,8 +181,14 @@ class WorkspaceModel:
         ok, message = _quiet(self.core.load_spec_limits, path)
         if not ok:
             raise ValueError(message)
-        self._log(f"Loaded spec limits for {len(self.core.limits_data)} variables from {os.path.basename(path)}")
-        return len(self.core.limits_data)
+        lim = self.core.limits_data
+        if "Distribution" in lim.columns:
+            for name, label in zip(lim["Variable"].astype(str), lim["Distribution"]):
+                key = DIST_KEY.get(str(label).strip().lower()) if isinstance(label, str) and label.strip() else None
+                self.set_distribution(name, key)
+        self.core.limits_data = lim[[c for c in LIMIT_COLUMNS if c in lim.columns]].copy()
+        self._log(f"Loaded spec limits for {len(lim)} variables from {os.path.basename(path)}")
+        return len(lim)
 
     def spec(self, name: str) -> Tuple[Optional[float], Optional[float], Optional[float]]:
         rows = self.limits[self.limits["Variable"].astype(str) == str(name)]
@@ -213,6 +223,137 @@ class WorkspaceModel:
 
     def specs_set(self) -> int:
         return sum(1 for v in self.variables if any(x is not None for x in self.spec(v)))
+
+    # -- spec limits table ------------------------------------------------------
+    SPEC_FIELDS = ("LSL", "Target", "USL")
+
+    def spec_check(self, name: str) -> str:
+        lsl, usl, target = self.spec(name)
+        if lsl is None and usl is None:
+            return "target only" if target is not None else "no limits"
+        if lsl is None:
+            return "one-sided (USL only)"
+        if usl is None:
+            return "one-sided (LSL only)"
+        return "ok"
+
+    def spec_rows(self, all_numeric: bool = False) -> List[dict]:
+        names = self.numeric_columns() if all_numeric else self.variables
+        rows = []
+        for name in names:
+            lsl, usl, target = self.spec(name)
+            rows.append({"Variable": name, "LSL": lsl, "Target": target, "USL": usl,
+                         "Distribution": self.distributions.get(name), "Check": self.spec_check(name)})
+        return rows
+
+    def set_spec_field(self, name: str, field: str, value: Optional[float]) -> None:
+        """Change one of LSL / Target / USL, keeping the other two."""
+        lsl, usl, target = self.spec(name)
+        values = {"LSL": lsl, "USL": usl, "Target": target}
+        if field not in values:
+            raise KeyError(field)
+        values[field] = value
+        self.set_spec(name, values["LSL"], values["USL"], values["Target"])
+
+    def clear_specs(self, names: Optional[Sequence[str]] = None) -> int:
+        targets = list(names) if names is not None else list(self.limits["Variable"].astype(str))
+        n = 0
+        for name in targets:
+            if any(v is not None for v in self.spec(name)):
+                self.set_spec(name)
+                n += 1
+        return n
+
+    @staticmethod
+    def _cell_number(text) -> Optional[float]:
+        if text is None:
+            return None
+        if isinstance(text, (int, float, np.number)):
+            return None if pd.isna(text) else float(text)
+        t = str(text).strip().replace(",", "")
+        if t == "" or t.lower() in ("nan", "none", "-", "."):
+            return None
+        return float(t)
+
+    def parse_pasted_limits(self, text: str) -> Tuple[List[dict], List[str]]:
+        """Rows pasted from Excel -> [{Variable, LSL, Target, USL}], plus error lines.
+
+        With a header row the columns are matched by name (Variable, LSL, Target,
+        USL, in any order). Without one the order is Variable, LSL, Target, USL -
+        the order of the spec limits table.
+        """
+        lines = [ln for ln in text.replace("\r\n", "\n").replace("\r", "\n").split("\n") if ln.strip()]
+        if not lines:
+            return [], ["Clipboard is empty"]
+        cells = [ln.split("\t") for ln in lines]
+        header = [c.strip().lower() for c in cells[0]]
+        if "variable" in header:
+            idx = {k: header.index(k.lower()) for k in ("Variable", "LSL", "Target", "USL") if k.lower() in header}
+            body = cells[1:]
+        else:
+            idx = {k: i for i, k in enumerate(("Variable", "LSL", "Target", "USL"))}
+            body = cells
+        rows, errors = [], []
+        for n, row in enumerate(body, start=1):
+            get = lambda k: row[idx[k]] if k in idx and idx[k] < len(row) else None
+            name = (get("Variable") or "").strip()
+            if not name:
+                continue
+            try:
+                rows.append({"Variable": name, "LSL": self._cell_number(get("LSL")),
+                             "Target": self._cell_number(get("Target")), "USL": self._cell_number(get("USL"))})
+            except ValueError:
+                errors.append(f"{name}: limits must be numbers")
+        return rows, errors
+
+    def apply_limit_rows(self, rows: List[dict]) -> Tuple[int, List[str], List[str]]:
+        """Set limits for rows naming a known numeric column.
+
+        Returns (applied, names not found in the data, error lines)."""
+        known = set(self.numeric_columns())
+        applied, unknown, errors = 0, [], []
+        for r in rows:
+            name = str(r["Variable"])
+            if name not in known:
+                unknown.append(name)
+                continue
+            try:
+                self.set_spec(name, r.get("LSL"), r.get("USL"), r.get("Target"))
+                applied += 1
+            except ValueError as e:
+                errors.append(f"{name}: {e}")
+        self._log(f"Pasted limits: {applied} applied" + (f", not in data: {', '.join(unknown)}" if unknown else "")
+                  + (f", rejected: {'; '.join(errors)}" if errors else ""))
+        return applied, unknown, errors
+
+    def fill_down(self, start_name: str, field: str, values: List[str], names: Sequence[str]) -> Tuple[int, List[str]]:
+        """Paste a single column of numbers into one field, from start_name downwards in names."""
+        order = list(names)
+        if start_name not in order:
+            return 0, [f"{start_name} is not in the table"]
+        applied, errors = 0, []
+        for name, text in zip(order[order.index(start_name):], values):
+            try:
+                self.set_spec_field(name, field, self._cell_number(text))
+                applied += 1
+            except ValueError as e:
+                errors.append(f"{name}: {e}")
+        return applied, errors
+
+    def save_limits(self, path: str) -> str:
+        rows = []
+        for r in self.spec_rows(all_numeric=True):
+            if r["LSL"] is None and r["USL"] is None and r["Target"] is None and not r["Distribution"]:
+                continue
+            rows.append({"Variable": r["Variable"], "LSL": r["LSL"], "USL": r["USL"], "Target": r["Target"],
+                         "Show Limits": 1, "Distribution": DIST_NAME.get(r["Distribution"], "")})
+        df = pd.DataFrame(rows, columns=["Variable", "LSL", "USL", "Target", "Show Limits", "Distribution"])
+        if path.lower().endswith((".xlsx", ".xls")):
+            df.to_excel(path, index=False)
+        else:
+            df.to_csv(path, index=False)
+        self._log(f"Saved spec limits for {len(df)} variables to {os.path.basename(path)}")
+        return path
 
     # -- distributions & analysis --------------------------------------------
     def set_distribution(self, name: str, key: Optional[str]) -> None:

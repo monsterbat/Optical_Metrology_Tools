@@ -149,7 +149,8 @@ def test_panel_distribution_reaches_report(win, qapp):
     rep = w.run_capability()
     assert rep is not None
     assert rep.report.variables["Response_ms"].fit.key == "weibull"
-    assert "Weibull" in w.limits_model.df.loc["Response_ms", "Distribution"]
+    row = next(r for r in w.spec_tab.model.rows if r["Variable"] == "Response_ms")
+    assert row["Distribution"] == "weibull"
 
 
 def test_report_numbers_follow_processed_data(win):

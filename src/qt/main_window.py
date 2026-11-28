@@ -17,12 +17,12 @@ import numpy as np
 import pandas as pd
 import pyqtgraph as pg
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt
-from PySide6.QtGui import QAction, QColor, QFont
+from PySide6.QtGui import QAction, QColor, QFont, QGuiApplication, QKeySequence
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog,
     QFormLayout, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QPushButton, QSpinBox, QSplitter,
-    QTableView, QTabWidget, QToolBar, QToolButton, QVBoxLayout, QWidget,
+    QStyledItemDelegate, QTableView, QTabWidget, QToolBar, QToolButton, QVBoxLayout, QWidget,
 )
 
 from src.core import capability_engine as ce
@@ -292,6 +292,159 @@ class ColumnPanel(QWidget):
             self.window.refresh()
 
 
+class SpecTableModel(QAbstractTableModel):
+    """Editable spec limits: Variable | LSL | Target | USL | Distribution | Check."""
+
+    COLUMNS = ("Variable", "LSL", "Target", "USL", "Distribution", "Check")
+    EDITABLE = {"LSL", "Target", "USL", "Distribution"}
+
+    def __init__(self, window: "MainWindow"):
+        super().__init__()
+        self.window = window
+        self.all_numeric = False
+        self.rows: List[dict] = []
+        self.last_error = ""
+
+    def reload(self):
+        self.beginResetModel()
+        m = self.window.model
+        self.rows = m.spec_rows(self.all_numeric) if m.data is not None else []
+        self.endResetModel()
+
+    def names(self) -> List[str]:
+        return [r["Variable"] for r in self.rows]
+
+    def rowCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else len(self.rows)
+
+    def columnCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else len(self.COLUMNS)
+
+    def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
+        if role == Qt.ItemDataRole.DisplayRole and orientation == Qt.Orientation.Horizontal:
+            return self.COLUMNS[section]
+        return None
+
+    def flags(self, index):
+        f = Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled
+        if self.COLUMNS[index.column()] in self.EDITABLE:
+            f |= Qt.ItemFlag.ItemIsEditable
+        return f
+
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if not index.isValid():
+            return None
+        row, col = self.rows[index.row()], self.COLUMNS[index.column()]
+        value = row[col]
+        if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole):
+            if col == "Distribution":
+                return ce.DISPLAY_NAMES.get(value, "Best Fit") if role == Qt.ItemDataRole.DisplayRole else value
+            if col in ("LSL", "Target", "USL"):
+                return "" if value is None else f"{value:g}"
+            return str(value)
+        if role == Qt.ItemDataRole.TextAlignmentRole and col in ("LSL", "Target", "USL"):
+            return int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        if role == Qt.ItemDataRole.ForegroundRole and col == "Check" and value != "ok":
+            return QColor(self.window.colors["warn" if value == "no limits" else "dim"])
+        return None
+
+    def setData(self, index, value, role=Qt.ItemDataRole.EditRole):
+        if role != Qt.ItemDataRole.EditRole or not index.isValid():
+            return False
+        name, col = self.rows[index.row()]["Variable"], self.COLUMNS[index.column()]
+        m = self.window.model
+        try:
+            if col == "Distribution":
+                m.set_distribution(name, value or None)
+            else:
+                try:
+                    number = m._cell_number(value)
+                except ValueError:
+                    raise ValueError("limits must be numbers") from None
+                m.set_spec_field(name, col, number)
+        except ValueError as e:
+            self.last_error = f"{name}: {e}"
+            self.window.spec_message(self.last_error, error=True)
+            return False
+        self.last_error = ""
+        self.window.refresh(keep_spec_selection=True)
+        return True
+
+
+class DistributionDelegate(QStyledItemDelegate):
+    def createEditor(self, parent, option, index):
+        box = QComboBox(parent)
+        for label, key in DIST_CHOICES:
+            box.addItem(label, key)
+        return box
+
+    def setEditorData(self, editor, index):
+        key = index.data(Qt.ItemDataRole.EditRole)
+        editor.setCurrentIndex(next((i for i, (_l, k) in enumerate(DIST_CHOICES) if k == key), 0))
+
+    def setModelData(self, editor, model, index):
+        model.setData(index, editor.currentData(), Qt.ItemDataRole.EditRole)
+
+
+class SpecTableView(QTableView):
+    """Delete clears the selected limit cells; Cmd/Ctrl+V pastes from Excel."""
+
+    def __init__(self, window: "MainWindow"):
+        super().__init__()
+        self.window = window
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace) and self.state() != QAbstractItemView.State.EditingState:
+            self.window.clear_selected_specs()
+            return
+        if event.matches(QKeySequence.StandardKey.Paste):
+            self.window.paste_specs()
+            return
+        super().keyPressEvent(event)
+
+
+class SpecTab(QWidget):
+    def __init__(self, window: "MainWindow"):
+        super().__init__()
+        c = QColor(window.colors["text"])
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(6, 6, 6, 6)
+        bar = QHBoxLayout()
+        self.import_btn = QPushButton(icons.icon("folder-open", c), "Import from file")
+        self.import_btn.clicked.connect(window.load_limits_dialog)
+        self.save_btn = QPushButton(icons.icon("file-down", c), "Save as file")
+        self.save_btn.clicked.connect(window.save_limits_dialog)
+        self.paste_btn = QPushButton(icons.icon("copy", c), "Paste from Excel")
+        self.paste_btn.clicked.connect(window.paste_specs)
+        self.clear_btn = QPushButton("Clear all limits")
+        self.clear_btn.clicked.connect(window.clear_all_specs)
+        self.all_box = QCheckBox("Show all numeric columns")
+        self.all_box.toggled.connect(window.set_spec_scope)
+        for w in (self.import_btn, self.save_btn, self.paste_btn, self.clear_btn):
+            bar.addWidget(w)
+        bar.addStretch(1)
+        bar.addWidget(self.all_box)
+        lay.addLayout(bar)
+        self.model = SpecTableModel(window)
+        self.view = SpecTableView(window)
+        self.view.setModel(self.model)
+        self.view.setItemDelegateForColumn(SpecTableModel.COLUMNS.index("Distribution"), DistributionDelegate(self.view))
+        self.view.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked | QAbstractItemView.EditTrigger.EditKeyPressed
+                                  | QAbstractItemView.EditTrigger.AnyKeyPressed)
+        self.view.verticalHeader().setVisible(False)
+        self.view.setAlternatingRowColors(True)
+        hh = self.view.horizontalHeader()
+        hh.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        hh.setStretchLastSection(True)
+        lay.addWidget(self.view)
+        self.message = QLabel("Double-click a cell to edit. Paste a block copied from Excel "
+                              "(Variable, LSL, Target, USL - with or without a header row), or a column of numbers "
+                              "into the selected cell. Delete clears the selected cells.")
+        self.message.setObjectName("dim")
+        self.message.setWordWrap(True)
+        lay.addWidget(self.message)
+
+
 class VariablesDialog(QDialog):
     def __init__(self, parent, columns: List[str], selected: List[str]):
         super().__init__(parent)
@@ -455,8 +608,9 @@ class MainWindow(QMainWindow):
         self.act_open = tb.addAction(icons.icon("folder-open", c), "Open", self.open_dialog)
         self.act_specs = QAction(icons.icon("ruler", c), "Specs", self)
         specs_menu = QMenu(self)
-        specs_menu.addAction("Load spec limits file…", self.load_limits_dialog)
-        specs_menu.addAction("Show spec limits table", lambda: self.tabs.setCurrentWidget(self.limits_tab))
+        specs_menu.addAction("Edit spec limits table", lambda: self.tabs.setCurrentWidget(self.spec_tab))
+        specs_menu.addAction("Import spec limits file…", self.load_limits_dialog)
+        specs_menu.addAction("Save spec limits file…", self.save_limits_dialog)
         self.act_specs.setMenu(specs_menu)
         tb.addAction(self.act_specs)
         tb.widgetForAction(self.act_specs).setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
@@ -498,9 +652,9 @@ class MainWindow(QMainWindow):
         dl.addWidget(self.empty)
         dl.addWidget(self.data_view)
         self.tabs.addTab(data_tab, "Data")
-        self.limits_model = DataFrameModel(colors=self.colors)
-        self.limits_tab = table_view(self.limits_model)
-        self.tabs.addTab(self.limits_tab, "Spec limits")
+        self.spec_tab = SpecTab(self)
+        self.limits_tab = self.spec_tab
+        self.tabs.addTab(self.spec_tab, "Spec limits")
         self.excluded_model = DataFrameModel(colors=self.colors)
         self.excluded_tab = table_view(self.excluded_model)
         self.tabs.addTab(self.excluded_tab, "Excluded rows")
@@ -515,7 +669,7 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(split)
 
     # -- refresh --------------------------------------------------------------
-    def refresh(self):
+    def refresh(self, keep_spec_selection: bool = False):
         m = self.model
         loaded = m.data is not None
         self.steps.show_steps(m.steps())
@@ -525,19 +679,20 @@ class MainWindow(QMainWindow):
             self.data_view.resizeColumnsToContents()
         self.empty.setVisible(not loaded)
         self.data_view.setVisible(loaded)
-        lim = m.limits if loaded else pd.DataFrame()
-        if loaded and len(lim):
-            rows = []
-            for v in m.variables:
-                lsl, usl, target = m.spec(v)
-                rows.append({"Variable": v, "LSL": lsl, "Target": target, "USL": usl,
-                             "Distribution": ce.DISPLAY_NAMES.get(m.distributions.get(v), "Best Fit")})
-            self.limits_model.set_frame(pd.DataFrame(rows).set_index("Variable") if rows else pd.DataFrame())
-        else:
-            self.limits_model.set_frame(pd.DataFrame())
+        sel = self.spec_tab.view.currentIndex() if keep_spec_selection else None
+        self.spec_tab.model.reload()
+        self.spec_tab.view.resizeColumnsToContents()
+        for c in range(1, 5):  # leave room to type in the limit and distribution columns
+            self.spec_tab.view.setColumnWidth(c, max(self.spec_tab.view.columnWidth(c), 90 if c < 4 else 170))
+        if sel is not None and sel.isValid() and sel.row() < self.spec_tab.model.rowCount():
+            self.spec_tab.view.setCurrentIndex(self.spec_tab.model.index(sel.row(), sel.column()))
+        n_spec = m.specs_set() if loaded else 0
+        self.tabs.setTabText(1, f"Spec limits ({n_spec}/{len(m.variables)})" if loaded else "Spec limits")
+        for w in (self.spec_tab.import_btn, self.spec_tab.save_btn, self.spec_tab.paste_btn,
+                  self.spec_tab.clear_btn, self.spec_tab.all_box):
+            w.setEnabled(loaded)
         self.excluded_model.set_frame(m.excluded)
         self.excluded_tab.resizeColumnsToContents()
-        self.limits_tab.resizeColumnsToContents()
         self.tabs.setTabText(2, f"Excluded rows ({len(m.excluded)})" if len(m.excluded) else "Excluded rows")
         self.log_view.setPlainText("\n".join(m.log))
         for a in (self.act_specs, self.act_clean, self.act_vars, self.act_export):
@@ -546,6 +701,8 @@ class MainWindow(QMainWindow):
         needed = ", ".join((m.core.sn_col_name, m.core.judge_col_name, m.core.date_col_name))
         self.act_dupes.setToolTip("" if loaded and m.has_duplicate_columns() else f"Needs the columns {needed}")
         self.act_pc.setEnabled(loaded and bool(m.variables))
+        if self.panel.column and keep_spec_selection:
+            self.panel.show_column(self.panel.column)
         self.setWindowTitle("Optical Metrology Tools" + (f" — {m.file_name}" if loaded else ""))
 
     def _message(self, text: str, timeout: int = 6000):
@@ -604,6 +761,76 @@ class MainWindow(QMainWindow):
         out = self.model.export_data(path)
         self.refresh()
         return out
+
+    # -- spec limits table actions --------------------------------------------------
+    def spec_message(self, text: str, error: bool = False):
+        lab = self.spec_tab.message
+        lab.setText(text)
+        lab.setStyleSheet(f"color:{self.colors['warn']};font-weight:600;" if error else "")
+        self._message(text)
+
+    def set_spec_scope(self, all_numeric: bool):
+        self.spec_tab.model.all_numeric = bool(all_numeric)
+        self.refresh()
+
+    def paste_text(self, text: str) -> str:
+        """Apply text copied from Excel; returns the message shown to the user."""
+        m = self.model
+        lines = [ln for ln in text.replace("\r\n", "\n").replace("\r", "\n").split("\n") if ln.strip()]
+        single_column = lines and all("\t" not in ln for ln in lines)
+        idx = self.spec_tab.view.currentIndex()
+        col = SpecTableModel.COLUMNS[idx.column()] if idx.isValid() else None
+        if single_column and col in ("LSL", "Target", "USL"):
+            start = self.spec_tab.model.rows[idx.row()]["Variable"]
+            applied, errors = m.fill_down(start, col, lines, self.spec_tab.model.names())
+            msg = f"Pasted {applied} values into {col}" + (f"; rejected: {'; '.join(errors)}" if errors else "")
+        else:
+            rows, errors = m.parse_pasted_limits(text)
+            applied, unknown, rejected = m.apply_limit_rows(rows)
+            msg = f"Pasted limits for {applied} variables"
+            if unknown:
+                msg += f"; not in the data: {', '.join(unknown)}"
+            if errors or rejected:
+                msg += f"; rejected: {'; '.join(errors + rejected)}"
+        self.refresh(keep_spec_selection=True)
+        self.spec_message(msg, error="rejected" in msg or "not in the data" in msg)
+        return msg
+
+    def paste_specs(self):
+        return self.paste_text(QGuiApplication.clipboard().text())
+
+    def clear_selected_specs(self) -> int:
+        n = 0
+        for idx in self.spec_tab.view.selectionModel().selectedIndexes():
+            col = SpecTableModel.COLUMNS[idx.column()]
+            if col in ("LSL", "Target", "USL"):
+                self.model.set_spec_field(self.spec_tab.model.rows[idx.row()]["Variable"], col, None)
+                n += 1
+        self.refresh(keep_spec_selection=True)
+        self.spec_message(f"Cleared {n} cells")
+        return n
+
+    def clear_all_specs(self):
+        if QMessageBox.question(self, "Clear all limits", "Remove the spec limits of every variable?") \
+                == QMessageBox.StandardButton.Yes:
+            n = self.model.clear_specs()
+            self.refresh()
+            self.spec_message(f"Cleared the limits of {n} variables")
+
+    def save_limits_path(self, path: str) -> str:
+        out = self.model.save_limits(path)
+        self.refresh()
+        self.spec_message(f"Spec limits saved: {out}")
+        return out
+
+    def save_limits_dialog(self):
+        base = os.path.splitext(self.model.file_name or "limits")[0]
+        default = f"{base}_limits.csv"
+        if self.model.core.file_path:
+            default = os.path.join(os.path.dirname(self.model.core.file_path), default)
+        path, _ = QFileDialog.getSaveFileName(self, "Save spec limits", default, "CSV (*.csv);;Excel (*.xlsx)")
+        if path:
+            self.save_limits_path(path)
 
     # -- dialog wrappers ----------------------------------------------------------
     def open_dialog(self):

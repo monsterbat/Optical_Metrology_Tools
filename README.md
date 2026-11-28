@@ -52,6 +52,8 @@ python app/main_qt.py
 
 One window from opening a file to the report: toolbar, a step panel that ticks off Data / Variables / Clean / Spec limits / Analyze, the data grid with tabs for spec limits, excluded rows (with the reason) and the log, and a column panel to edit spec limits and pick a distribution. Outlier exclusion previews the rows before removing them. Drop a CSV or Excel file on the window to open it.
 
+The **Spec limits** tab is an editable table (LSL, Target, USL, distribution per variable): type in a cell, paste a block copied from Excel (with or without a header row) or a single column of numbers, import an existing limits file, and save it back as CSV or Excel. Invalid combinations (LSL not below USL, target outside the limits, text instead of numbers) are rejected with the reason.
+
 ### Capability report window (PySide6)
 
 ```bash
@@ -132,6 +134,8 @@ python app/main_qt.py
 ```
 
 一個視窗從開檔做到出報告:工具列、左邊步驟會打勾(資料、欄位、清理、規格、分析)、中間資料表(另有規格、被排除的列與原因、紀錄三個分頁)、右邊欄位面板可以直接改規格和指定分布。排除異常值前會先列出會刪掉哪幾列。把 CSV 或 Excel 拖到視窗上就能開。
+
+**Spec limits** 分頁是可以直接編輯的規格表(每個變數的 LSL、Target、USL、分布):在格子裡輸入、從 Excel 整塊貼上(有沒有表頭都行)或只貼一欄數字、匯入舊的規格檔,也能另存成 CSV 或 Excel。不合理的組合(LSL 不小於 USL、Target 超出上下限、填了文字)會擋下來並說明原因。
 
 ### 製程能力報告視窗(PySide6)
 

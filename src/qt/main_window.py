@@ -27,13 +27,13 @@ from PySide6.QtWidgets import (
 
 from src.core import capability_engine as ce
 from src.qt import icons
+from src.qt.plot_windows import BoxPlotWindow, CorrelationWindow
 from src.qt.report_model import DEFAULT_GOAL
 from src.qt.report_window import CapabilityReportWindow
 from src.qt.theme import fmt_g
 from src.qt.workspace_model import WorkspaceModel
 
 DIST_CHOICES = [("Best Fit", None)] + [(ce.DISPLAY_NAMES[k], k) for k in ce.BEST_FIT_ORDER_19]
-PHASE_NOTE = "Moves into this window in the next phase; use the classic window (app/main_python.py) for now"
 
 
 class DataFrameModel(QAbstractTableModel):
@@ -591,6 +591,7 @@ class MainWindow(QMainWindow):
         self.colors = colors
         self.model = WorkspaceModel()
         self.report_windows: List[CapabilityReportWindow] = []
+        self.plot_windows: List[QMainWindow] = []
         self.setWindowTitle("Optical Metrology Tools")
         self.resize(1400, 860)
         self.setAcceptDrops(True)
@@ -625,11 +626,8 @@ class MainWindow(QMainWindow):
         tb.addSeparator()
         self.act_pc = tb.addAction(icons.icon("play", QColor("#ffffff")), "Process Capability", self.run_capability)
         tb.widgetForAction(self.act_pc).setObjectName("primary")
-        self.act_box = tb.addAction(icons.icon("chart-candlestick", c), "Box Plot")
-        self.act_corr = tb.addAction(icons.icon("chart-scatter", c), "Correlation")
-        for a in (self.act_box, self.act_corr):
-            a.setEnabled(False)
-            a.setToolTip(PHASE_NOTE)
+        self.act_box = tb.addAction(icons.icon("chart-candlestick", c), "Box Plot", self.open_box_plot)
+        self.act_corr = tb.addAction(icons.icon("chart-scatter", c), "Correlation", self.open_correlation)
         tb.addSeparator()
         self.act_export = tb.addAction(icons.icon("file-down", c), "Export data", self.export_dialog)
 
@@ -701,6 +699,12 @@ class MainWindow(QMainWindow):
         needed = ", ".join((m.core.sn_col_name, m.core.judge_col_name, m.core.date_col_name))
         self.act_dupes.setToolTip("" if loaded and m.has_duplicate_columns() else f"Needs the columns {needed}")
         self.act_pc.setEnabled(loaded and bool(m.variables))
+        self.act_box.setEnabled(loaded and bool(m.variables))
+        self.act_corr.setEnabled(loaded and len(m.variables) >= 2)
+        self.act_box.setToolTip("Box plots of the analysis variables with their spec limits" if loaded and m.variables
+                                else "Open a file and choose variables first")
+        self.act_corr.setToolTip("Scatter plot of two variables with spec box and fit line" if loaded and len(m.variables) >= 2
+                                 else "Needs at least two analysis variables")
         if self.panel.column and keep_spec_selection:
             self.panel.show_column(self.panel.column)
         self.setWindowTitle("Optical Metrology Tools" + (f" — {m.file_name}" if loaded else ""))
@@ -755,6 +759,26 @@ class MainWindow(QMainWindow):
         self.report_windows.append(win)
         win.show()
         self._message(f"Process Capability report opened for {len(report.names())} variables")
+        return win
+
+    def open_box_plot(self) -> Optional[BoxPlotWindow]:
+        m = self.model
+        if m.data is None or not m.variables:
+            return None
+        win = BoxPlotWindow(m.data, m.variables, m.spec, self.colors, m.file_name, m.core.file_path)
+        self.plot_windows.append(win)
+        win.show()
+        self._message(f"Box plot opened for {len(m.variables)} variables")
+        return win
+
+    def open_correlation(self) -> Optional[CorrelationWindow]:
+        m = self.model
+        if m.data is None or len(m.variables) < 2:
+            return None
+        win = CorrelationWindow(m.data, m.variables, m.spec, self.colors, m.file_name, m.core.file_path)
+        self.plot_windows.append(win)
+        win.show()
+        self._message("Correlation window opened")
         return win
 
     def export_data_path(self, path: str) -> str:

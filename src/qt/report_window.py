@@ -19,14 +19,16 @@ import pyqtgraph as pg
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QSortFilterProxyModel, Qt
 from PySide6.QtGui import QAction, QColor, QFont, QGuiApplication, QPalette
 from PySide6.QtWidgets import (
-    QAbstractItemView, QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout, QHeaderView,
-    QLabel, QMainWindow, QMenu, QScrollArea, QSizePolicy, QSplitter, QTableView, QTableWidget,
-    QTableWidgetItem, QToolBar, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+    QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
+    QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QPushButton,
+    QRadioButton, QScrollArea, QSizePolicy, QSplitter, QTableView, QTableWidget, QTableWidgetItem, QToolBar,
+    QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
 from src.core import capability_engine as ce
 from src.qt import icons
 from src.qt.report_model import PPK_GOALS, ReportModel
+from src.qt.report_render import index_rows
 from src.qt.theme import DARK, LIGHT, apply_theme, fmt, fmt_g, system_prefers_dark  # noqa: F401  (re-exported)
 
 # ---------------------------------------------------------------------------
@@ -233,7 +235,7 @@ class CapabilityReportWindow(QMainWindow):
         self.addToolBar(tb)
         c = QColor(self.colors["text"])
         tb.addAction(icons.icon("copy", c), "Copy summary", self.copy_summary)
-        tb.addAction(icons.icon("file-down", c), "Export Excel…", self._export_excel_dialog)
+        self.act_export = tb.addAction(icons.icon("file-down", c), "Export report…", self.export_dialog)
         tb.addSeparator()
         tb.addAction(icons.icon("chevron-down", c), "Expand all", lambda: self._set_all_details(True))
         tb.addAction(icons.icon("chevron-right", c), "Collapse details", lambda: self._set_all_details(False))
@@ -346,7 +348,7 @@ class CapabilityReportWindow(QMainWindow):
         goal = pg.InfiniteLine(pos=self.report.goal, angle=90,
                                pen=pg.mkPen(self.colors["dim"], width=1, style=Qt.PenStyle.DashLine),
                                label=f"goal {self.report.goal:.2f}",
-                               labelOpts={"position": 0.95, "color": self.colors["dim"]})
+                               labelOpts={"position": 0.04, "color": self.colors["dim"]})  # top, in the empty band
         p.addItem(goal)
         for i, v in enumerate(values):
             t = pg.TextItem(f"{v:.2f}", color=self.colors["text"], anchor=(0, 0.5))
@@ -357,7 +359,7 @@ class CapabilityReportWindow(QMainWindow):
         xmax = max([self.report.goal * 1.2] + [v * 1.15 for v in values])
         xmin = min([0.0] + [v * 1.15 for v in values])
         p.setXRange(xmin, xmax, padding=0)
-        p.setYRange(-0.6, len(names) - 0.4, padding=0)
+        p.setYRange(-1.3, len(names) - 0.4, padding=0)  # empty band on top keeps the goal label off the bars
         p.setLabel("bottom", "Ppk")
         self.index_bars = bars
         self.index_goal_line = goal
@@ -379,10 +381,7 @@ class CapabilityReportWindow(QMainWindow):
         row.addWidget(plot, 3)
 
         side = QVBoxLayout()
-        idx_rows = [("Ppk", cap.ppk), ("Ppl", cap.ppl), ("Ppu", cap.ppu), ("Pp", cap.pp), ("Cpm", cap.cpm)]
-        if fit.key == "normal":
-            idx_rows += [("Cpk (within)", cap.cpk), ("Cpl (within)", cap.cpl), ("Cpu (within)", cap.cpu),
-                         ("Cp (within)", cap.cp)]
+        idx_rows = index_rows(self.report.variables[name])
         indices = small_table(["Index", "Estimate"], [[k, fmt(v)] for k, v in idx_rows])
         side.addWidget(indices)
         non_rows = [["Below LSL", fmt(cap.observed_below, 4), fmt(cap.expected_below, 4)],
@@ -509,14 +508,52 @@ class CapabilityReportWindow(QMainWindow):
             self.statusBar().showMessage(f"Excel report written: {out}", 8000)
         return out
 
-    def _export_excel_dialog(self):
+    def export_names(self, only_expanded: bool) -> List[str]:
+        return [n for n in self.report.names() if not only_expanded or self.detail_sections[n].is_expanded()]
+
+    def export_report(self, folder: str, base: str, formats: Sequence[str] = ("pdf", "excel"),
+                      only_expanded: bool = False) -> List[str]:
+        """Write the report in one go. formats: any of 'pdf', 'png', 'excel'.
+
+        PDF: summary, index plot, one page per variable. PNG: one image per section in <base>_png/.
+        Excel: the number tables plus a Charts sheet. only_expanded limits the per-variable
+        pages and images to the detail sections that are open; the summary always lists every variable."""
+        from src.qt import report_render as rr
+        names = self.export_names(only_expanded)
+        os.makedirs(folder, exist_ok=True)
+        out: List[str] = []
+        if "pdf" in formats:
+            path = os.path.join(folder, base + ".pdf")
+            rr.export_pdf(self.report, path, names)
+            out.append(path)
+        if "png" in formats:
+            out += rr.export_pngs(self.report, os.path.join(folder, base + "_png"), names)
+        if "excel" in formats:
+            out.append(rr.export_excel_with_charts(self.report, os.path.join(folder, base + ".xlsx"), names))
+        self.statusBar().showMessage(f"Report exported to {folder}: {len(out)} file(s)", 10000)
+        return out
+
+    def export_dialog(self):
         base = os.path.splitext(self.source_name or "report")[0]
-        default = f"PC_Report_{base}_{datetime.now():%Y%m%d_%H%M%S}.xlsx"
-        if self.source_path:
-            default = os.path.join(os.path.dirname(self.source_path), default)
-        path, _ = QFileDialog.getSaveFileName(self, "Export Excel report", default, "Excel (*.xlsx)")
-        if path:
-            self.export_excel(path)
+        folder = os.path.dirname(self.source_path) if self.source_path else os.path.expanduser("~")
+        dlg = ExportDialog(self, folder, f"PC_Report_{base}_{datetime.now():%Y%m%d_%H%M%S}",
+                           len(self.export_names(True)), len(self.report.names()))
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        folder, base, formats, only_expanded = dlg.values()
+        if not formats:
+            return
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            out = self.export_report(folder, base, formats, only_expanded)
+        except Exception as e:  # file locked, disk full, …: tell the user instead of failing silently
+            QApplication.restoreOverrideCursor()
+            QMessageBox.warning(self, "Export report", f"Export failed: {e}")
+            return
+        QApplication.restoreOverrideCursor()
+        QMessageBox.information(self, "Export report", "Written:\n" + "\n".join(
+            p for p in out if not p.endswith(".png")) + (f"\n{sum(p.endswith('.png') for p in out)} PNG images in "
+            f"{os.path.join(folder, base + '_png')}" if any(p.endswith(".png") for p in out) else ""))
 
     def _set_all_details(self, expanded: bool):
         for sec in self.detail_sections.values():
@@ -540,3 +577,56 @@ class CapabilityReportWindow(QMainWindow):
     def _on_summary_double_clicked(self, index):
         src = self.summary_proxy.mapToSource(index)
         self.scroll_to(self.summary_model.rows[src.row()][0])
+
+
+class ExportDialog(QDialog):
+    """Choose what to export: formats, which variables, folder and file name."""
+
+    def __init__(self, parent, folder: str, base: str, n_expanded: int, n_total: int):
+        super().__init__(parent)
+        self.setWindowTitle("Export report")
+        lay = QVBoxLayout(self)
+        lay.addWidget(QLabel("Formats"))
+        self.pdf = QCheckBox("PDF: summary, index plot, one page per variable")
+        self.png = QCheckBox("PNG images: one per section")
+        self.excel = QCheckBox("Excel: number tables plus a Charts sheet")
+        self.pdf.setChecked(True)
+        self.excel.setChecked(True)
+        for c in (self.pdf, self.png, self.excel):
+            lay.addWidget(c)
+        lay.addWidget(QLabel("Variables"))
+        self.all_vars = QRadioButton(f"All variables ({n_total})")
+        self.expanded = QRadioButton(f"Only the detail sections that are open ({n_expanded})")
+        self.all_vars.setChecked(True)
+        lay.addWidget(self.all_vars)
+        lay.addWidget(self.expanded)
+        note = QLabel("The summary table and index plot always list every variable.")
+        note.setObjectName("dim")
+        lay.addWidget(note)
+        form = QFormLayout()
+        row = QHBoxLayout()
+        self.folder = QLineEdit(folder)
+        browse = QPushButton("Browse…")
+        browse.clicked.connect(self._browse)
+        row.addWidget(self.folder, 1)
+        row.addWidget(browse)
+        form.addRow("Folder", row)
+        self.base = QLineEdit(base)
+        form.addRow("File name", self.base)
+        lay.addLayout(form)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Export")
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        lay.addWidget(buttons)
+        self.resize(560, self.sizeHint().height())
+
+    def _browse(self):
+        path = QFileDialog.getExistingDirectory(self, "Export folder", self.folder.text())
+        if path:
+            self.folder.setText(path)
+
+    def values(self):
+        formats = [k for k, box in (("pdf", self.pdf), ("png", self.png), ("excel", self.excel)) if box.isChecked()]
+        base = self.base.text().strip() or "report"
+        return self.folder.text().strip(), base, formats, self.expanded.isChecked()

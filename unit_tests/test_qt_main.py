@@ -57,7 +57,7 @@ def win(qapp, tmp_path):
     w.open_path(path)
     qapp.processEvents()
     yield w, path, lpath, df
-    for r in w.report_windows:
+    for r in w.report_windows + w.plot_windows:
         r.close()
     w.close()
 
@@ -181,7 +181,9 @@ def test_nothing_loaded_state(qapp):
     w = MainWindow(apply_theme(qapp, dark=True))
     assert not w.act_pc.isEnabled() and not w.act_clean.isEnabled()
     assert w.empty.isVisibleTo(w)
-    assert not w.act_box.isEnabled() and "next phase" in w.act_box.toolTip()
+    assert not w.act_box.isEnabled() and not w.act_corr.isEnabled()
+    assert "Open a file" in w.act_box.toolTip()
+    assert w.open_box_plot() is None and w.open_correlation() is None
     w.close()
     apply_theme(qapp, dark=False)
 

@@ -12,7 +12,8 @@
 
 ```
 app/                進入點。三個版本:完整版、純 Python 版、JMP 版;main_report.py 是新的報告視窗
- └─ src/qt/         新畫面(PySide6)。workspace_model、report_model 不含 Qt,可單獨測試;main_window、report_window 只負責畫
+ └─ src/qt/         新畫面(PySide6)。workspace_model、report_model 不含 Qt,可單獨測試;main_window、report_window、plot_windows 只負責畫;
+                    report_render 用 matplotlib 畫報告與盒鬚圖、相關圖,畫面和輸出的 PDF/PNG/Excel 用同一份圖
  └─ src/ui/         舊畫面(tkinter),逐階段換掉
      └─ src/core/   算的部分,⛔ 不碰畫面
          · capability_engine      擬合、Best Fit、製程能力指標(對齊 JMP)
@@ -42,6 +43,10 @@ config/             變數預設組合(範例值)
 
 **④ JMP 整合走「產腳本」不走「呼叫 API」。** JMP 沒有穩定的跨平台自動化介面,
 產出 JSL 讓使用者自己貼進去跑,反而每一版都能用。
+
+**⑤ 新畫面的圖用 matplotlib 物件介面,不經過 pyplot。** `report_render` 只建 `Figure`,
+放進視窗用 `FigureCanvasQTAgg`,存檔用 Agg,同一張圖不必畫兩次,也不受 GUI 後端影響。
+舊的 `box_plot_analyzer` 在 import 時就切到 TkAgg、`correlation_analyzer` 改全域樣式,所以新畫面不 import 它們,只留給舊畫面用。
 
 ## 資料不進 git
 

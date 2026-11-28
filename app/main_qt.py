@@ -4,6 +4,7 @@
 Usage:
   python app/main_qt.py [--open data.csv] [--limits limits.csv]
   python app/main_qt.py --open data.csv --limits limits.csv --dedupe --select COL --screenshot out.png [--dark|--light]
+  python app/main_qt.py --open data.csv --limits limits.csv --show box|corr [--screenshot out.png]
 """
 
 import argparse
@@ -22,6 +23,7 @@ def main(argv=None) -> int:
     ap.add_argument("--dedupe", action="store_true")
     ap.add_argument("--select")
     ap.add_argument("--tab", type=int, default=0)
+    ap.add_argument("--show", choices=["box", "corr"], help="also open the box plot or correlation window")
     ap.add_argument("--screenshot")
     theme = ap.add_mutually_exclusive_group()
     theme.add_argument("--dark", action="store_true")
@@ -46,10 +48,13 @@ def main(argv=None) -> int:
             window.select_column(args.select)
         window.tabs.setCurrentIndex(args.tab)
     window.show()
+    shown = window
+    if args.open and args.show:
+        shown = (window.open_box_plot if args.show == "box" else window.open_correlation)() or window
     if args.screenshot:
         for _ in range(5):
             app.processEvents()
-        window.grab().save(args.screenshot)
+        shown.grab().save(args.screenshot)
         return 0
     return app.exec()
 

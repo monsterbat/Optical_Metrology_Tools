@@ -56,6 +56,7 @@ def apply_theme(app: QApplication, dark: Optional[bool] = None) -> Dict[str, str
         f"QFrame#section{{border:1px solid {colors['line']};border-radius:8px;background:{colors['base']};}}"
         f"QWidget#sectionHeader{{background:{colors['header']};border-top-left-radius:8px;border-top-right-radius:8px;}}"
         f"QLabel#dim{{color:{colors['dim']};}}"
+        f"QLabel#warn{{color:{colors['warn']};}}"
         "QToolButton::menu-indicator{image:none;width:0px;}"
         f"QToolButton#primary{{background:{colors['primary']};color:#ffffff;border-radius:6px;padding:3px 10px;font-weight:600;}}"
         f"QToolButton#primary:disabled{{background:{colors['line']};color:{colors['dim']};}}"

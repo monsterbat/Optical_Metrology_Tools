@@ -174,288 +174,80 @@ class PythonPCCore:
         return True
     
     def exclude_duplicates(self) -> Tuple[bool, str]:
-        """
-        移除重複值 - 實現完整的AAB規則
-        按照JSL邏輯: 先按出現順序分組，再按時間排序，最後應用AAB規則
-        
+        """Remove retests with the AAB rule of scripts/jsl/duplicate_process.jsl.
+
+        Rows of one serial number are ordered by test time; times that cannot be
+        parsed go last, in file order. Only the first three tests count: the first
+        PASS among them is kept, and when none of them passed, the last of them is
+        kept (the third, or the second when there are only two). Tests after the
+        third are always removed. Rows without a serial number are kept.
+        The result is ordered by the first appearance of each serial number.
+
         Returns:
-            Tuple[bool, str]: (成功/失敗, 訊息)
+            Tuple[bool, str]: (success, message)
         """
         if not self.validate_required_columns():
             return False, "Missing required columns"
-        
+
         try:
-            # 記錄原始數據量
-            original_count = len(self.processed_data)
-            
-            print(f"🔄 開始AAB重複值移除處理...")
-            print(f"   原始數據: {original_count} 筆")
-            
-            # 步驟1: 添加原始索引以保持出現順序
-            self.processed_data = self.processed_data.reset_index(drop=True)
-            self.processed_data['Original_Index'] = self.processed_data.index
-            
-            # 步驟2: 解析和處理時間欄位
-            print(f"📅 處理時間欄位...")
-            self.processed_data['Parsed_DateTime'] = None
-            
-            for idx, row in self.processed_data.iterrows():
-                time_str = str(row[self.date_col_name])
-                parsed_time = self._parse_datetime_string(time_str)
-                self.processed_data.at[idx, 'Parsed_DateTime'] = parsed_time
-            
-            # 步驟3: 自定義排序邏輯
-            print(f"🔄 執行自定義排序...")
-            self._custom_sort_for_aab()
-            
-            # 步驟4: 計算重複次數
-            print(f"📊 計算重複次數...")
-            self._calculate_duplicate_numbers()
-            
-            # 步驟5: 應用AAB邏輯
-            print(f"⚖️ 應用AAB判斷邏輯...")
-            self._apply_aab_logic()
-            
-            # 步驟6: 移除被排除的數據
-            excluded_rows = self.processed_data[self.processed_data['Duplicate_G'] == "Excluded"]
-            excluded_count = len(excluded_rows)
-            
-            # 儲存被排除的重複值
-            if excluded_count > 0:
+            df = self.processed_data.reset_index(drop=True)
+            original_count = len(df)
+            order, keep = self._aab_order_and_keep(df)
+            ordered = df.iloc[order]
+            excluded_rows = ordered[~keep]
+            if len(excluded_rows) > 0:
                 self._save_excluded_data(excluded_rows, "duplicate")
-            
-            # 從主數據中移除被排除的行
-            self.processed_data = self.processed_data[self.processed_data['Duplicate_G'] != "Excluded"]
-            
-            # 清理臨時欄位
-            cols_to_drop = ['Original_Index', 'Parsed_DateTime', 'Duplicate', 'Duplicate_G']
-            existing_cols = [col for col in cols_to_drop if col in self.processed_data.columns]
-            if existing_cols:
-                self.processed_data = self.processed_data.drop(existing_cols, axis=1)
-            
-            final_count = len(self.processed_data)
-            
-            message = f"✅ AAB duplicate removal completed\n"
+            self.processed_data = ordered[keep].reset_index(drop=True)
+
+            message = "✅ AAB duplicate removal completed\n"
             message += f"   Original data: {original_count} records\n"
-            message += f"   Removed duplicates: {excluded_count} records\n"
-            message += f"   Remaining data: {final_count} records"
-            
+            message += f"   Removed duplicates: {len(excluded_rows)} records\n"
+            message += f"   Remaining data: {len(self.processed_data)} records"
             print(message)
             return True, message
-            
+
         except Exception as e:
             error_msg = f"❌ AAB duplicate removal failed: {str(e)}"
             print(error_msg)
             import traceback
             traceback.print_exc()
             return False, error_msg
-    
-    def _parse_datetime_string(self, time_str: str):
-        """解析時間字串，格式: 20250118-174934"""
-        try:
-            if pd.isna(time_str) or time_str == 'nan' or time_str.strip() == '':
-                return None
-            
-            # 移除可能的時間部分，只保留日期時間格式
-            time_str = str(time_str).strip()
-            
-            # 檢查格式: YYYYMMDD-HHMMSS
-            if len(time_str) >= 15 and '-' in time_str:
-                date_part, time_part = time_str.split('-', 1)
-                if len(date_part) == 8 and len(time_part) >= 6:
-                    # 解析為datetime
-                    year = int(date_part[:4])
-                    month = int(date_part[4:6])
-                    day = int(date_part[6:8])
-                    hour = int(time_part[:2])
-                    minute = int(time_part[2:4])
-                    second = int(time_part[4:6])
-                    
-                    return pd.Timestamp(year, month, day, hour, minute, second)
-            
-            return None
-            
-        except Exception:
-            return None
-    
-    def _custom_sort_for_aab(self):
-        """自定義排序: 先按SN出現順序分組，再按時間排序"""
-        
-        # 為每個SN分配首次出現的索引
-        sn_first_appearance = {}
-        for idx, row in self.processed_data.iterrows():
-            sn = row[self.sn_col_name]
-            if sn not in sn_first_appearance:
-                sn_first_appearance[sn] = row['Original_Index']
-        
-        self.processed_data['SN_First_Appearance'] = self.processed_data[self.sn_col_name].map(sn_first_appearance)
-        
-        # 創建排序鍵
-        def create_sort_key(row):
-            sn_order = row['SN_First_Appearance']  # SN出現順序
-            parsed_time = row['Parsed_DateTime']   # 解析的時間
-            original_idx = row['Original_Index']   # 原始檔案順序
-            
-            # 如果有時間，用時間排序；否則用原始順序
-            if pd.notna(parsed_time):
-                time_key = parsed_time
-            else:
-                # 對於沒有時間的記錄，用一個很大的數字確保排在後面
-                time_key = pd.Timestamp('2999-12-31') + pd.Timedelta(seconds=original_idx)
-            
-            return (sn_order, time_key, original_idx)
-        
-        # 應用排序
-        sort_keys = self.processed_data.apply(create_sort_key, axis=1)
-        sort_indices = sorted(range(len(sort_keys)), key=lambda i: sort_keys.iloc[i])
-        
-        self.processed_data = self.processed_data.iloc[sort_indices].reset_index(drop=True)
-        
-        # 清理臨時欄位
-        self.processed_data = self.processed_data.drop('SN_First_Appearance', axis=1)
-    
-    def _calculate_duplicate_numbers(self):
-        """計算每個SN的重複次數"""
-        duplicate_numbers = []
-        sn_counts = {}
-        
-        for idx, row in self.processed_data.iterrows():
-            sn = row[self.sn_col_name]
-            if sn in sn_counts:
-                sn_counts[sn] += 1
-            else:
-                sn_counts[sn] = 1
-            duplicate_numbers.append(sn_counts[sn])
-        
-        self.processed_data['Duplicate'] = duplicate_numbers
-    
-    def _apply_aab_logic(self):
-        """應用AAB邏輯判斷哪些數據要被移除"""
-        
-        # 初始化Duplicate_G欄位
-        self.processed_data['Duplicate_G'] = ""
-        
-        # 取得所有唯一的SN
-        unique_sns = self.processed_data[self.sn_col_name].unique()
-        
-        for sn in unique_sns:
-            # 取得該SN的所有記錄
-            sn_data = self.processed_data[self.processed_data[self.sn_col_name] == sn].copy()
-            sn_indices = sn_data.index.tolist()
-            
-            # 取得該SN的重複數量
-            max_duplicate = sn_data['Duplicate'].max()
-            
-            if max_duplicate == 1:
-                # 只有一筆記錄，直接保留
-                judge_val = str(sn_data.iloc[0][self.judge_col_name])
-                if judge_val in self.pass_values:
-                    self.processed_data.loc[sn_indices[0], 'Duplicate_G'] = "Done"
-                else:
-                    self.processed_data.loc[sn_indices[0], 'Duplicate_G'] = "Unclear"
-                    
-            elif max_duplicate <= 3:
-                # 2-3筆記錄，應用AAB邏輯
-                self._apply_aab_for_group(sn_data, sn_indices)
-                
-            else:
-                # 超過3筆，移除第4筆以後的所有記錄
-                for i, idx in enumerate(sn_indices):
-                    duplicate_num = self.processed_data.loc[idx, 'Duplicate']
-                    if duplicate_num <= 3:
-                        # 前3筆應用AAB邏輯
-                        if i == 0:  # 暫時設定，稍後會被AAB邏輯覆蓋
-                            judge_val = str(self.processed_data.loc[idx, self.judge_col_name])
-                            if judge_val in self.pass_values:
-                                self.processed_data.loc[idx, 'Duplicate_G'] = "Done"
-                            else:
-                                self.processed_data.loc[idx, 'Duplicate_G'] = "Unclear"
-                    else:
-                        # 第4筆以後全部移除
-                        self.processed_data.loc[idx, 'Duplicate_G'] = "Excluded"
-                
-                # 對前3筆應用AAB邏輯
-                first_three = sn_data[sn_data['Duplicate'] <= 3]
-                first_three_indices = first_three.index.tolist()
-                self._apply_aab_for_group(first_three, first_three_indices)
-    
-    def _apply_aab_for_group(self, group_data, indices):
-        """對一組數據(同一個SN的2-3筆記錄)應用AAB邏輯"""
-        
-        max_duplicate = group_data['Duplicate'].max()
-        
-        if max_duplicate == 2:
-            # 處理2筆記錄的情況
-            first_record = group_data[group_data['Duplicate'] == 1].iloc[0]
-            second_record = group_data[group_data['Duplicate'] == 2].iloc[0]
-            
-            first_idx = first_record.name
-            second_idx = second_record.name
-            
-            first_judge = str(self.processed_data.loc[first_idx, self.judge_col_name])
-            second_judge = str(self.processed_data.loc[second_idx, self.judge_col_name])
-            
-            first_is_pass = first_judge in self.pass_values
-            second_is_pass = second_judge in self.pass_values
-            
-            # AAB邏輯：優先保留PASS，如果都是PASS則保留最新的
-            if first_is_pass and second_is_pass:
-                # 兩筆都是PASS，保留第2筆(最新)，移除第1筆
-                self.processed_data.loc[second_idx, 'Duplicate_G'] = "Done"
-                self.processed_data.loc[first_idx, 'Duplicate_G'] = "Excluded"
-            elif second_is_pass:
-                # 第2筆是PASS，第1筆是FAIL，保留第2筆，移除第1筆
-                self.processed_data.loc[second_idx, 'Duplicate_G'] = "Done"
-                self.processed_data.loc[first_idx, 'Duplicate_G'] = "Excluded"
-            elif first_is_pass:
-                # 第1筆是PASS，第2筆是FAIL，保留第1筆，移除第2筆
-                self.processed_data.loc[first_idx, 'Duplicate_G'] = "Done"
-                self.processed_data.loc[second_idx, 'Duplicate_G'] = "Excluded"
-            else:
-                # 兩筆都是FAIL，保留第2筆(最新)，移除第1筆
-                self.processed_data.loc[second_idx, 'Duplicate_G'] = "Unclear"
-                self.processed_data.loc[first_idx, 'Duplicate_G'] = "Excluded"
-                
-        elif max_duplicate == 3:
-            # 處理3筆記錄的情況
-            first_record = group_data[group_data['Duplicate'] == 1].iloc[0]
-            second_record = group_data[group_data['Duplicate'] == 2].iloc[0]
-            third_record = group_data[group_data['Duplicate'] == 3].iloc[0]
-            
-            first_idx = first_record.name
-            second_idx = second_record.name
-            third_idx = third_record.name
-            
-            first_judge = str(self.processed_data.loc[first_idx, self.judge_col_name])
-            second_judge = str(self.processed_data.loc[second_idx, self.judge_col_name])
-            third_judge = str(self.processed_data.loc[third_idx, self.judge_col_name])
-            
-            first_is_pass = first_judge in self.pass_values
-            second_is_pass = second_judge in self.pass_values
-            third_is_pass = third_judge in self.pass_values
-            
-            # AAB邏輯：優先保留PASS，如果有多個PASS則保留最新的
-            if third_is_pass:
-                # 第3筆是PASS，保留第3筆(最新)，移除其他
-                self.processed_data.loc[third_idx, 'Duplicate_G'] = "Done"
-                self.processed_data.loc[first_idx, 'Duplicate_G'] = "Excluded"
-                self.processed_data.loc[second_idx, 'Duplicate_G'] = "Excluded"
-            elif second_is_pass:
-                # 第3筆是FAIL，第2筆是PASS，保留第2筆，移除其他
-                self.processed_data.loc[second_idx, 'Duplicate_G'] = "Done"
-                self.processed_data.loc[first_idx, 'Duplicate_G'] = "Excluded"
-                self.processed_data.loc[third_idx, 'Duplicate_G'] = "Excluded"
-            elif first_is_pass:
-                # 第3筆、第2筆都是FAIL，第1筆是PASS，保留第1筆，移除其他
-                self.processed_data.loc[first_idx, 'Duplicate_G'] = "Done"
-                self.processed_data.loc[second_idx, 'Duplicate_G'] = "Excluded"
-                self.processed_data.loc[third_idx, 'Duplicate_G'] = "Excluded"
-            else:
-                # 三筆都是FAIL，保留第3筆(最新)，移除其他
-                self.processed_data.loc[third_idx, 'Duplicate_G'] = "Unclear"
-                self.processed_data.loc[first_idx, 'Duplicate_G'] = "Excluded"
-                self.processed_data.loc[second_idx, 'Duplicate_G'] = "Excluded"
-    
+
+    @staticmethod
+    def _parse_test_times(values: pd.Series) -> pd.Series:
+        """Test times as datetimes; text must start with YYYYMMDD-HHMMSS, anything else is NaT."""
+        if pd.api.types.is_datetime64_any_dtype(values):
+            return values
+        stamp = values.astype(str).str.strip().str.extract(r"^(\d{8}-\d{6})", expand=False)
+        return pd.to_datetime(stamp, format="%Y%m%d-%H%M%S", errors="coerce")
+
+    def _aab_order_and_keep(self, df: pd.DataFrame) -> Tuple[np.ndarray, np.ndarray]:
+        """Row positions in output order, and which of those rows the AAB rule keeps."""
+        n = len(df)
+        pos = np.arange(n)
+        codes, _ = pd.factorize(df[self.sn_col_name])  # -1 = no serial number
+        valid = codes >= 0
+        first = pos.copy()  # group key: first row of the serial number; rows without one stand alone
+        if valid.any():
+            _, at = np.unique(codes[valid], return_index=True)
+            first[valid] = pos[valid][at][codes[valid]]
+
+        times = self._parse_test_times(df[self.date_col_name])
+        missing = times.isna().to_numpy()
+        t = times.to_numpy(dtype="datetime64[ns]").astype("int64")
+        t = np.where(missing, np.iinfo(np.int64).max, t)
+        order = np.lexsort((pos, t, first))
+
+        group = pd.Series(first[order])
+        by = group.groupby(group.to_numpy())
+        test_no = by.cumcount().to_numpy() + 1
+        tests = by.transform("size").to_numpy()
+        passed = df[self.judge_col_name].iloc[order].astype(str).isin(self.pass_values).to_numpy()
+        pass_no = pd.Series(np.where(passed & (test_no <= 3), test_no, 4))
+        first_pass = pass_no.groupby(group.to_numpy()).transform("min").to_numpy()
+        kept_no = np.where(first_pass <= 3, first_pass, np.minimum(tests, 3))
+        return order, test_no == kept_no
+
     def load_spec_limits(self, limits_file_path: str) -> Tuple[bool, str]:
         """
         載入規格限制檔案

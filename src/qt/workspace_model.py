@@ -133,7 +133,7 @@ class WorkspaceModel:
 
     # -- cleaning -------------------------------------------------------------
     def remove_duplicates(self) -> int:
-        """AAB duplicate rule (keeps PASS, then the newest). Returns rows removed."""
+        """AAB duplicate rule (first PASS among the first three tests). Returns rows removed."""
         if not self.has_duplicate_columns():
             missing = [c for c in (self.core.sn_col_name, self.core.judge_col_name, self.core.date_col_name)
                        if c not in self.data.columns]

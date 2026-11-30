@@ -8,7 +8,8 @@
   (scipy for the standard families, scikit-learn for the normal mixtures).
 - Ppk ignores the row order; the within sigma behind Cpk follows it.
 - The old calculator and the new report model give the same numbers.
-- The AAB duplicate rule keeps PASS first, then the newest test.
+- The AAB duplicate rule keeps the first PASS among the first three tests,
+  as scripts/jsl/duplicate_process.jsl does.
 """
 
 import contextlib
@@ -150,26 +151,95 @@ _CORE = PythonPCCore()
 SN, JUDGE, TIME = _CORE.sn_col_name, _CORE.judge_col_name, _CORE.date_col_name
 
 
-def kept_after_aab(results, times=None):
-    times = times or [f"20260301-08{i:02d}00" for i in range(len(results))]
-    df = pd.DataFrame({SN: ["A"] * len(results), JUDGE: results, TIME: times, "v": np.arange(len(results))})
+def run_aab(df):
     core = PythonPCCore()
+    core.save_excluded_files = False
     core.processed_data = df
     with contextlib.redirect_stdout(io.StringIO()):
         ok, _ = core.exclude_duplicates()
     assert ok
-    return list(core.processed_data["v"])
+    return core.processed_data
+
+
+def kept_after_aab(results, times=None):
+    times = times or [f"20260301-08{i:02d}00" for i in range(len(results))]
+    df = pd.DataFrame({SN: ["A"] * len(results), JUDGE: results, TIME: times, "v": np.arange(len(results))})
+    return list(run_aab(df)["v"])
 
 
 @pytest.mark.parametrize("results, kept", [
-    (["PASS", "PASS"], [1]), (["FAIL", "PASS"], [1]), (["PASS", "FAIL"], [0]), (["FAIL", "FAIL"], [1]),
-    (["PASS", "PASS", "PASS"], [2]), (["PASS", "PASS", "FAIL"], [1]), (["PASS", "FAIL", "FAIL"], [0]),
-    (["FAIL", "PASS", "FAIL"], [1]), (["FAIL", "FAIL", "FAIL"], [2]),
+    (["PASS"], [0]), (["FAIL"], [0]),
+    (["PASS", "PASS"], [0]), (["FAIL", "PASS"], [1]), (["PASS", "FAIL"], [0]), (["FAIL", "FAIL"], [1]),
+    (["PASS", "PASS", "PASS"], [0]), (["PASS", "PASS", "FAIL"], [0]), (["PASS", "FAIL", "FAIL"], [0]),
+    (["FAIL", "PASS", "FAIL"], [1]), (["FAIL", "PASS", "PASS"], [1]), (["FAIL", "FAIL", "PASS"], [2]),
+    (["FAIL", "FAIL", "FAIL"], [2]),
+    (["FAIL", "FAIL", "FAIL", "PASS"], [2]), (["FAIL", "PASS", "PASS", "PASS", "PASS"], [1]),
 ])
-def test_aab_keeps_pass_then_newest(results, kept):
+def test_aab_keeps_first_pass_of_first_three(results, kept):
     assert kept_after_aab(results) == kept
 
 
 def test_aab_uses_test_time_not_file_order():
-    # the PASS row is listed first but was tested later, so it is the newest
-    assert kept_after_aab(["PASS", "FAIL"], ["20260301-090000", "20260301-080000"]) == [0]
+    # by test time the order is PASS (08:00), FAIL (09:00), PASS (10:00): the 08:00 row is the first PASS
+    assert kept_after_aab(["FAIL", "PASS", "PASS"], ["20260301-090000", "20260301-100000", "20260301-080000"]) == [2]
+
+
+def jsl_reference(df):
+    """Line-by-line transcription of the Done/Unclear/Excluded marking in scripts/jsl/duplicate_process.jsl."""
+    d = df.sort_values([SN, TIME], kind="stable")
+    kept = []
+    for _, g in d.groupby(SN, sort=False):
+        status = []
+        for i, judge in enumerate(g[JUDGE]):
+            p = judge == "PASS"
+            if i == 0:
+                status.append("Done" if p else "Unclear")
+            elif i >= 3 or status[i - 1] in ("Done", "Excluded"):
+                status.append("Excluded")
+            else:  # previous one Unclear
+                status[i - 1] = "Excluded"
+                status.append("Done" if p else "Unclear")
+        kept += [v for v, s in zip(g["v"], status) if s != "Excluded"]
+    return sorted(kept)
+
+
+def test_aab_matches_jsl_on_random_retests():
+    rng = np.random.default_rng(11)
+    serials = rng.integers(0, 1500, 5000)
+    seconds = rng.permutation(5000) * 7  # distinct test times, file order unrelated to time
+    df = pd.DataFrame({SN: [f"S{s:04d}" for s in serials],
+                       JUDGE: rng.choice(["PASS", "FAIL"], 5000, p=[0.6, 0.4]),
+                       TIME: (pd.Timestamp("2026-03-01") + pd.to_timedelta(seconds, "s")).strftime("%Y%m%d-%H%M%S"),
+                       "v": np.arange(5000)})
+    out = run_aab(df)
+    assert sorted(out["v"]) == jsl_reference(df)
+    assert out[SN].is_unique
+    first_seen = list(dict.fromkeys(df[SN]))
+    assert list(out[SN]) == first_seen  # output follows the first appearance of each serial number
+
+
+def test_aab_keeps_rows_without_serial_and_unreadable_times_go_last():
+    df = pd.DataFrame({SN: ["A", None, "A", None, "A"], JUDGE: ["FAIL", "FAIL", "PASS", "PASS", "PASS"],
+                       TIME: ["20260301-090000", "x", "garbled", "", "20260301-100000"], "v": range(5)})
+    # A by time: FAIL 09:00, PASS 10:00, then the unreadable PASS -> keeps the 10:00 PASS
+    assert sorted(run_aab(df)["v"]) == [1, 3, 4]
+
+
+def test_parse_test_times():
+    got = PythonPCCore._parse_test_times(pd.Series(["20250118-174934", " 20250118-174934.5 ", "20251318-000000",
+                                                    "2025-01-18 17:49:34", "nan", None, 20250118174934]))
+    assert list(got[:2]) == [pd.Timestamp(2025, 1, 18, 17, 49, 34)] * 2
+    assert got[2:].isna().all()
+
+
+def test_aab_speed():
+    import time
+    rng = np.random.default_rng(3)
+    n = 20000
+    df = pd.DataFrame({SN: [f"S{s:05d}" for s in rng.integers(0, 8000, n)],
+                       JUDGE: rng.choice(["PASS", "FAIL"], n),
+                       TIME: [f"20260301-{h:02d}{m:02d}{s:02d}" for h, m, s in rng.integers(0, [24, 60, 60], (n, 3))],
+                       "v": np.arange(n)})
+    start = time.perf_counter()
+    run_aab(df)
+    assert time.perf_counter() - start < 2.0

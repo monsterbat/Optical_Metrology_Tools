@@ -463,40 +463,52 @@ def _em_mixture(z, m, seed=0, n_random=8, max_iter=2000, tol=1e-10):
     Unconstrained mixture likelihoods are unbounded: a component sitting on a
     single observation with a vanishing sd wins any AICc comparison. The sd
     floor and the minimum component weight rule those degenerate solutions out.
+
+    All starting points run side by side as one array (starts x components x
+    observations); each start stops on its own convergence test, exactly as if
+    the starts were run one after another, only with far fewer numpy calls.
     """
     n = len(z)
     floor = MIXTURE_SD_FLOOR
     rng = np.random.default_rng(seed)
     order = np.sort(z)
-    starts = []
     groups = np.array_split(order, m)
-    starts.append((np.full(m, 1.0 / m), np.array([g.mean() for g in groups]),
-                   np.array([max(g.std(), 0.1) for g in groups])))
+    w0 = [np.full(m, 1.0 / m)]
+    mu0 = [np.array([g.mean() for g in groups])]
+    sd0 = [np.array([max(g.std(), 0.1) for g in groups])]
     for _ in range(n_random):
-        starts.append((np.full(m, 1.0 / m), rng.choice(z, m, replace=False), np.full(m, 1.0)))
+        w0.append(np.full(m, 1.0 / m))
+        mu0.append(rng.choice(z, m, replace=False))
+        sd0.append(np.full(m, 1.0))
+    w, mu, sd = np.array(w0, float), np.array(mu0, float), np.array(sd0, float)   # (starts, m)
+    prev = np.full(len(w), -np.inf)
+    active = np.ones(len(w), dtype=bool)
+    zz = z[None, None, :]
+    for _ in range(max_iter):
+        idx = np.flatnonzero(active)
+        if idx.size == 0:
+            break
+        wa, mua, sda = w[idx], mu[idx], sd[idx]
+        zs = (zz - mua[:, :, None]) / sda[:, :, None]
+        lp = (np.log(wa) - np.log(sda) - _LOG_SQRT_2PI)[:, :, None] - 0.5 * zs * zs
+        top = lp.max(axis=1)
+        ll_i = top + np.log(np.exp(lp - top[:, None, :]).sum(axis=1))
+        ll = ll_i.sum(axis=1)
+        r = np.exp(lp - ll_i[:, None, :])
+        nk = r.sum(axis=2) + 1e-300
+        new_mu = (r * zz).sum(axis=2) / nk
+        new_sd = np.sqrt((r * (zz - new_mu[:, :, None]) ** 2).sum(axis=2) / nk)
+        w[idx], mu[idx], sd[idx] = nk / n, new_mu, np.maximum(new_sd, floor)
+        converged = np.abs(ll - prev[idx]) < tol * (1.0 + np.abs(ll))
+        prev[idx] = ll
+        active[idx[converged]] = False
     best = None
-    for w, mu, sd in starts:
-        w, mu, sd = w.copy(), mu.astype(float).copy(), sd.astype(float).copy()
-        prev = -np.inf
-        for _ in range(max_iter):
-            lp = np.log(w) + stats.norm.logpdf(z[:, None], mu, sd)
-            ll_i = special.logsumexp(lp, axis=1)
-            ll = float(ll_i.sum())
-            r = np.exp(lp - ll_i[:, None])
-            nk = r.sum(axis=0) + 1e-300
-            w = nk / n
-            mu = (r * z[:, None]).sum(axis=0) / nk
-            sd = np.sqrt((r * (z[:, None] - mu) ** 2).sum(axis=0) / nk)
-            sd = np.maximum(sd, floor)
-            if abs(ll - prev) < tol * (1.0 + abs(ll)):
-                break
-            prev = ll
-        if np.any(w * n < MIXTURE_MIN_POINTS):
+    for s_w, s_mu, s_sd in zip(w, mu, sd):
+        if np.any(s_w * n < MIXTURE_MIN_POINTS):
             continue
-        dist = NormalMixtureDist(w, mu, sd)
-        ll = float(np.sum(dist.logpdf(z)))
+        ll = float(np.sum(NormalMixtureDist(s_w, s_mu, s_sd).logpdf(z)))
         if best is None or ll > best[0]:
-            best = (ll, w, mu, sd)
+            best = (ll, s_w, s_mu, s_sd)
     return best
 
 

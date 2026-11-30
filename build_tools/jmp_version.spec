@@ -48,7 +48,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='DataAnalysisTools_JMP',  # ← 應用程式名稱
+    name='OpticalMetrologyTools_JMP',  # ← 應用程式名稱
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -66,14 +66,14 @@ exe = EXE(
 # macOS App Bundle
 app = BUNDLE(
     exe,
-    name='Data Analysis Tools (JMP).app',
+    name='Optical Metrology Tools (JMP).app',
     icon=None,
     bundle_identifier='com.monsterbat.opticalmetrologytools.jmp',
     info_plist={
         'NSPrincipalClass': 'NSApplication',
         'NSHighResolutionCapable': 'True',
         'CFBundleShortVersionString': '1.3',
-        'CFBundleDisplayName': 'Data Analysis Tools - JMP Edition',
+        'CFBundleDisplayName': 'Optical Metrology Tools - JMP Edition',
     },
 )
 

@@ -18,7 +18,7 @@ def main():
     """Python Only 版本主程式 - 直接打開 Process Capability Python Only 介面"""
     # 創建主視窗
     root = tk.Tk()
-    root.title("Optical Data Analysis Tools v1.0")
+    root.title("Optical Metrology Tools")
     root.geometry("1000x750")
     root.resizable(True, True)
     

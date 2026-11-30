@@ -15,6 +15,20 @@ from scipy import stats
 import warnings
 warnings.filterwarnings('ignore')
 
+def quantile_range_bounds(values, tail: float, q: float) -> Tuple[float, float]:
+    """Bounds of JMP's Quantile Range Outliers: [Q(tail) - q*R, Q(1-tail) + q*R], R = Q(1-tail) - Q(tail).
+
+    Quantiles follow JMP's definition: rank (n+1)p, linear interpolation between the
+    neighbouring sorted values, clamped to the smallest and largest value. That is
+    numpy's "weibull" method; pandas' default (rank 1+(n-1)p) gives slightly different bounds.
+    """
+    v = np.asarray(values, dtype=float)
+    v = v[np.isfinite(v)]
+    lo, hi = np.quantile(v, [tail, 1.0 - tail], method="weibull")
+    spread = hi - lo
+    return float(lo - q * spread), float(hi + q * spread)
+
+
 class PythonPCCore:
     """Pure Python Process Capability Analysis Core Class"""
     
@@ -36,6 +50,10 @@ class PythonPCCore:
         # Outlier detection parameters
         self.tail_quantile = 0.1
         self.q_value = 3
+
+        # The classic window saves excluded rows as a CSV next to the data file;
+        # the new window lists them in its Excluded rows tab instead and turns this off.
+        self.save_excluded_files = True
         
     def load_data_file(self, file_path: str, sheet_name: str = None, data_start_row: int = 1) -> bool:
         """
@@ -509,17 +527,7 @@ class PythonPCCore:
                     data = self.processed_data[col].dropna()
                     
                     if len(data) > 0:
-                        # 計算分位數
-                        lower_quantile = self.tail_quantile
-                        upper_quantile = 1 - self.tail_quantile
-                        
-                        q_low = data.quantile(lower_quantile)
-                        q_high = data.quantile(upper_quantile)
-                        
-                        # 計算IQR和outlier閾值
-                        iqr = q_high - q_low
-                        lower_bound = q_low - self.q_value * iqr
-                        upper_bound = q_high + self.q_value * iqr
+                        lower_bound, upper_bound = quantile_range_bounds(data, self.tail_quantile, self.q_value)
                         
                         # 找出outliers
                         col_outliers = self.processed_data[
@@ -563,6 +571,8 @@ class PythonPCCore:
     
     def _save_excluded_data(self, excluded_data: pd.DataFrame, data_type: str):
         """儲存被排除的數據"""
+        if not self.save_excluded_files:
+            return
         try:
             if self.file_path and len(excluded_data) > 0:
                 # 生成檔案名稱

@@ -43,7 +43,7 @@ class PythonPCUI:
         main_frame.pack(fill="x", padx=10, pady=10)
         
         # 標題
-        title = tk.Label(main_frame, text="Optical Data Analysis Tools v1.0", 
+        title = tk.Label(main_frame, text="Optical Metrology Tools", 
                         font=("Arial", 18, "bold"), anchor="center")
         title.pack(fill="x", pady=(0, 15))
         

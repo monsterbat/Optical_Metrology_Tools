@@ -4,7 +4,7 @@
 """
 
 # 應用程式版本資訊
-APP_NAME = "Data Analysis Tools"
+APP_NAME = "Optical Metrology Tools"
 APP_VERSION = "1.3"
 APP_AUTHOR = "SC Hsiao"
 APP_UPDATE_DATE = "2025/01/27"

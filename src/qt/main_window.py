@@ -10,30 +10,66 @@ WorkspaceModel; this module only draws it.
 from __future__ import annotations
 
 import os
+import threading
 from datetime import datetime
 from typing import Dict, List, Optional
 
 import numpy as np
 import pandas as pd
 import pyqtgraph as pg
-from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt
+from PySide6.QtCore import QAbstractTableModel, QModelIndex, QObject, Qt, QThread, Signal, Slot
 from PySide6.QtGui import QAction, QColor, QFont, QGuiApplication, QKeySequence
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog,
     QFormLayout, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget,
-    QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QPushButton, QSpinBox, QSplitter,
+    QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QProgressDialog, QPushButton, QSpinBox,
+    QSplitter,
     QStyledItemDelegate, QTableView, QTabWidget, QToolBar, QToolButton, QVBoxLayout, QWidget,
 )
 
 from src.core import capability_engine as ce
 from src.qt import icons
 from src.qt.plot_windows import BoxPlotWindow, CorrelationWindow
-from src.qt.report_model import DEFAULT_GOAL
+from src.qt.report_model import DEFAULT_GOAL, ReportCancelled
 from src.qt.report_window import CapabilityReportWindow
 from src.qt.theme import fmt_g
 from src.qt.workspace_model import WorkspaceModel
 
 DIST_CHOICES = [("Best Fit", None)] + [(ce.DISPLAY_NAMES[k], k) for k in ce.BEST_FIT_ORDER_19]
+
+
+class ReportJob(QObject):
+    """Builds a ReportModel in a worker thread and reports progress per variable.
+
+    cancel() only sets a flag (called from the window's thread); the build checks it
+    before each variable, so a cancel takes effect when the current variable is done."""
+
+    progressed = Signal(int, int, str)
+    done = Signal(object)    # the ReportModel, or None when cancelled
+    failed = Signal(str)
+
+    def __init__(self, build):
+        super().__init__()
+        self._build = build
+        self._stop = threading.Event()
+
+    def cancel(self):
+        self._stop.set()
+
+    def run(self):
+        try:
+            report = self._build(self._tick)
+        except ReportCancelled:
+            self.done.emit(None)
+            return
+        except Exception as e:  # shown to the user; the window keeps working
+            self.failed.emit(str(e))
+            return
+        self.done.emit(report)
+
+    def _tick(self, i: int, n: int, name: str) -> bool:
+        self.progressed.emit(i, n, name)
+        return not self._stop.is_set()
 
 
 class DataFrameModel(QAbstractTableModel):
@@ -240,8 +276,10 @@ class ColumnPanel(QWidget):
             for v, color in ((lsl, self.colors["spec"]), (usl, self.colors["spec"]), (target, self.colors["target"])):
                 if v is not None:
                     self.plot.addItem(pg.InfiniteLine(pos=v, angle=90, pen=pg.mkPen(color, style=Qt.PenStyle.DashLine)))
+            ignored = model.text_cells.get(name, 0)
             self.stats.setText(f"N {len(values)} · Mean {fmt_g(values.mean())} · Std Dev "
-                               f"{fmt_g(values.std(ddof=1)) if len(values) > 1 else '-'}")
+                               f"{fmt_g(values.std(ddof=1)) if len(values) > 1 else '-'}"
+                               + (f"\n{ignored} text cell{'s' if ignored != 1 else ''} ignored" if ignored else ""))
         else:
             self.stats.setText("Not a numeric measurement column")
         for w in (self.include, self.lsl, self.target, self.usl, self.apply_button, self.dist):
@@ -591,6 +629,9 @@ class MainWindow(QMainWindow):
         self.colors = colors
         self.model = WorkspaceModel()
         self.report_windows: List[CapabilityReportWindow] = []
+        self.report_job: Optional[ReportJob] = None
+        self.report_thread: Optional[QThread] = None
+        self.report_progress: Optional[QProgressDialog] = None
         self.plot_windows: List[QMainWindow] = []
         self.setWindowTitle("Optical Metrology Tools")
         self.resize(1400, 860)
@@ -624,7 +665,8 @@ class MainWindow(QMainWindow):
         tb.widgetForAction(self.act_clean).setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.act_vars = tb.addAction(icons.icon("list-checks", c), "Variables", self.variables_dialog)
         tb.addSeparator()
-        self.act_pc = tb.addAction(icons.icon("play", QColor("#ffffff")), "Process Capability", self.run_capability)
+        self.act_pc = tb.addAction(icons.icon("play", QColor("#ffffff")), "Process Capability",
+                                   lambda: self.run_capability())
         tb.widgetForAction(self.act_pc).setObjectName("primary")
         self.act_box = tb.addAction(icons.icon("chart-candlestick", c), "Box Plot", self.open_box_plot)
         self.act_corr = tb.addAction(icons.icon("chart-scatter", c), "Correlation", self.open_correlation)
@@ -698,7 +740,7 @@ class MainWindow(QMainWindow):
         self.act_dupes.setEnabled(loaded and m.has_duplicate_columns())
         needed = ", ".join((m.core.sn_col_name, m.core.judge_col_name, m.core.date_col_name))
         self.act_dupes.setToolTip("" if loaded and m.has_duplicate_columns() else f"Needs the columns {needed}")
-        self.act_pc.setEnabled(loaded and bool(m.variables))
+        self.act_pc.setEnabled(loaded and bool(m.variables) and self.report_job is None)
         self.act_box.setEnabled(loaded and bool(m.variables))
         self.act_corr.setEnabled(loaded and len(m.variables) >= 2)
         self.act_box.setToolTip("Box plots of the analysis variables with their spec limits" if loaded and m.variables
@@ -746,12 +788,104 @@ class MainWindow(QMainWindow):
         self._message(self.model.log[-1])
         return n
 
-    def run_capability(self) -> Optional[CapabilityReportWindow]:
+    def run_capability(self, background: bool = True) -> Optional[CapabilityReportWindow]:
+        """Open the capability report. In the background (the toolbar button) the window
+        stays responsive and shows a cancellable progress dialog; the report window opens
+        when fitting is done. background=False builds it here and returns the window."""
+        if self.report_job is not None:
+            return None  # one report at a time
         try:
-            report = self.model.build_report(DEFAULT_GOAL)
+            build = self.model.report_builder(DEFAULT_GOAL)
         except ValueError as e:
             QMessageBox.warning(self, "Process Capability", str(e))
             return None
+        if not background:
+            return self._open_report(build())
+        n = len(self.model.variables)
+        dlg = self._progress_dialog()
+        dlg.setRange(0, n)
+        dlg.setValue(0)
+        dlg.setLabelText("Fitting distributions…")
+        # self.report_job / report_thread keep the job and its thread referenced until the thread
+        # has stopped (_finish_report_job): dropping the last reference to a running QObject deletes it.
+        job, thread = ReportJob(build), QThread()
+        job.moveToThread(thread)
+        thread.started.connect(job.run)
+        job.progressed.connect(self._report_progress)
+        job.done.connect(self._report_done)
+        job.failed.connect(self._report_failed)
+        job.done.connect(thread.quit)
+        job.failed.connect(thread.quit)
+        self.report_job, self.report_thread, self.report_progress = job, thread, dlg
+        self.act_pc.setEnabled(False)
+        self._message(f"Fitting distributions for {n} variables…", 0)
+        thread.start()
+        dlg.show()
+        return None
+
+    @Slot()
+    def _cancel_report(self):
+        if self.report_job is not None:
+            self.report_job.cancel()
+            if self.report_progress is not None:
+                self.report_progress.setLabelText("Cancelling after the current variable…")
+
+    @Slot(int, int, str)
+    def _report_progress(self, i: int, n: int, name: str):
+        dlg, job = self.report_progress, self.report_job
+        if dlg is None or job is None:
+            return
+        if not job._stop.is_set():
+            dlg.setLabelText(f"Fitting {name} ({i + 1} of {n})")
+        dlg.setValue(i)  # a modal progress dialog handles pending events here; the job may finish meanwhile
+
+    def _progress_dialog(self) -> QProgressDialog:
+        """One progress dialog, reused for every run."""
+        dlg = getattr(self, "_progress", None)
+        if dlg is None:
+            dlg = QProgressDialog("", "Cancel", 0, 1, self)
+            dlg.setWindowTitle("Process Capability")
+            dlg.setWindowModality(Qt.WindowModality.WindowModal)
+            dlg.setMinimumDuration(0)
+            dlg.setAutoClose(False)
+            dlg.setAutoReset(False)
+            dlg.canceled.connect(self._cancel_report)
+            self._progress = dlg
+        return dlg
+
+    def _finish_report_job(self):
+        """The job has emitted its result: stop its thread, wait for it, then let go of both."""
+        thread = self.report_thread
+        if self.report_progress is not None:
+            self.report_progress.hide()
+        if thread is not None:
+            thread.quit()
+            thread.wait()
+        self.report_job = self.report_thread = self.report_progress = None
+        self.refresh()
+
+    def closeEvent(self, event):
+        if self.report_job is not None:
+            self.report_job.cancel()
+        if self.report_thread is not None:
+            self.report_thread.quit()
+            self.report_thread.wait()
+        super().closeEvent(event)
+
+    @Slot(object)
+    def _report_done(self, report):
+        self._finish_report_job()
+        if report is None:
+            self._message("Process Capability cancelled")
+            return
+        self._open_report(report)
+
+    @Slot(str)
+    def _report_failed(self, message: str):
+        self._finish_report_job()
+        QMessageBox.warning(self, "Process Capability", f"The report could not be built: {message}")
+
+    def _open_report(self, report) -> CapabilityReportWindow:
         win = CapabilityReportWindow(report, self.colors, self.model.file_name, self.model.core.file_path)
         if report.fallbacks:
             win.statusBar().showMessage("Not available for this data, Best Fit used instead: "

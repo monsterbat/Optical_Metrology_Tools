@@ -9,7 +9,7 @@ import pytest
 
 from src.core import capability_engine as ce
 from src.io import jmp_bridge as jb
-from src.io.file_operations import convert_distribution_to_jsl, generate_jsl_vars_string
+from src.io.jsl_scripts import generate_jsl_vars_string
 
 
 def test_every_engine_distribution_has_a_jsl_name():
@@ -24,7 +24,7 @@ def test_every_engine_distribution_has_a_jsl_name():
 
 def test_unknown_distribution_is_an_error_not_normal():
     with pytest.raises(KeyError):
-        convert_distribution_to_jsl("Gamma (Notebook)")
+        jb.jsl_dist_name("Gamma (Notebook)")
 
 
 def test_best_fit_jsl_vars_quote_column_names():

@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from src.core import capability_engine as ce
+from src.io import jmp_bridge
 
 PPK_GOALS = (1.00, 1.33, 1.67)
 
@@ -116,9 +117,23 @@ class ReportModel:
                 else:
                     self.fallbacks[name] = want
             self.variables[name] = VariableReport(name, values, lsl, usl, target, fits, chosen)
+        # analysed columns in file row order, for running the same analysis in JMP
+        self.data = data.loc[:, list(self.variables)].copy()
 
     def names(self) -> List[str]:
         return list(self.variables)
+
+    # -- JMP ---------------------------------------------------------------
+    def jmp_variables(self) -> List[jmp_bridge.VariableSpec]:
+        """One spec per variable with the distribution selected here, so JMP fits the same one."""
+        return [jmp_bridge.VariableSpec(name=n, distribution=r.selected, lsl=r.lsl, usl=r.usl, target=r.target)
+                for n, r in self.variables.items()]
+
+    def jmp_distributions(self) -> Dict[str, str]:
+        return {n: r.selected for n, r in self.variables.items()}
+
+    def compare_with_jmp(self, tables: Sequence[pd.DataFrame]) -> pd.DataFrame:
+        return jmp_bridge.compare({n: r.capability.as_dict() for n, r in self.variables.items()}, tables)
 
     def select_distribution(self, variable: str, key: str) -> VariableReport:
         report = self.variables[variable]

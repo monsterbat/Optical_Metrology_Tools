@@ -126,6 +126,15 @@ class WorkspaceModel:
         self.variables = [n for n in self.numeric_columns() if n in set(names) and n in allowed]
         _quiet(self.core.set_analysis_variables, self.variables)
 
+    def apply_preset(self, name: str, columns: Sequence[str]) -> List[str]:
+        """Analysis variables from a saved preset; returns its columns that this data does not have."""
+        available = set(self.numeric_columns())
+        missing = [c for c in columns if c not in available]
+        self.set_variables(columns)
+        self._log(f"Preset {name}: {len(self.variables)} of {len(columns)} columns used"
+                  + (f"; not in this data: {', '.join(missing)}" if missing else ""))
+        return missing
+
     def set_included(self, name: str, included: bool) -> None:
         names = set(self.variables)
         (names.add if included else names.discard)(name)
@@ -246,6 +255,15 @@ class WorkspaceModel:
             limits = pd.concat([limits, row], ignore_index=True) if len(limits) else row
         self.core.limits_data = limits.reset_index(drop=True)
         self._log(f"Spec limits for {name}: LSL {lsl}, Target {target}, USL {usl}")
+
+    def limits_rows(self) -> List[Tuple[str, Optional[float], Optional[float], Optional[float]]]:
+        """(variable, LSL, USL, Target) for every numeric column that has at least one limit."""
+        rows = []
+        for name in self.numeric_columns():
+            lsl, usl, target = self.spec(name)
+            if lsl is not None or usl is not None or target is not None:
+                rows.append((name, lsl, usl, target))
+        return rows
 
     def specs_set(self) -> int:
         return sum(1 for v in self.variables if any(x is not None for x in self.spec(v)))

@@ -21,13 +21,15 @@ from PySide6.QtCore import QAbstractTableModel, QModelIndex, QObject, Qt, QThrea
 from PySide6.QtGui import QAction, QColor, QFont, QGuiApplication, QKeySequence
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog,
-    QFormLayout, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget,
+    QFormLayout, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QProgressDialog, QPushButton, QSpinBox,
     QSplitter,
     QStyledItemDelegate, QTableView, QTabWidget, QToolBar, QToolButton, QVBoxLayout, QWidget,
 )
 
 from src.core import capability_engine as ce
+from src.io import google_drive, jsl_scripts
+from src.io.presets import PresetStore
 from src.qt import icons
 from src.qt.plot_windows import BoxPlotWindow, CorrelationWindow
 from src.qt.report_model import DEFAULT_GOAL, ReportCancelled
@@ -484,11 +486,18 @@ class SpecTab(QWidget):
 
 
 class VariablesDialog(QDialog):
-    def __init__(self, parent, columns: List[str], selected: List[str]):
+    """Tick the analysis variables; presets save and restore a selection."""
+
+    NO_PRESET = "Choose a preset…"
+
+    def __init__(self, parent, columns: List[str], selected: List[str], store: Optional[PresetStore] = None):
         super().__init__(parent)
         self.setWindowTitle("Analysis variables")
-        self.resize(420, 520)
+        self.resize(460, 580)
+        self.store = store
         lay = QVBoxLayout(self)
+        if store is not None:
+            self._build_presets(lay)
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search columns")
         self.search.textChanged.connect(self._filter)
@@ -539,6 +548,121 @@ class VariablesDialog(QDialog):
 
     def selected(self) -> List[str]:
         return [i.text() for i in self._items() if i.checkState() == Qt.CheckState.Checked]
+
+    # -- presets ------------------------------------------------------------
+    def _build_presets(self, lay: QVBoxLayout):
+        c = self.palette().color(self.foregroundRole())
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Preset"))
+        self.preset_box = QComboBox()
+        self.preset_box.currentIndexChanged.connect(self._preset_chosen)
+        row.addWidget(self.preset_box, 1)
+        self.save_preset_button = QPushButton(icons.icon("bookmark-plus", c), "Save as…")
+        self.save_preset_button.clicked.connect(self.save_preset_dialog)
+        self.import_preset_button = QPushButton(icons.icon("upload", c), "Import…")
+        self.import_preset_button.setToolTip("New preset from the first column of a CSV or Excel file")
+        self.import_preset_button.clicked.connect(self.import_preset_dialog)
+        self.delete_preset_button = QPushButton(icons.icon("trash-2", c), "Delete…")
+        self.delete_preset_button.clicked.connect(self.delete_presets_dialog)
+        for b in (self.save_preset_button, self.import_preset_button, self.delete_preset_button):
+            row.addWidget(b)
+        lay.addLayout(row)
+        self.preset_note = QLabel(self.store.problem)
+        self.preset_note.setObjectName("dim")
+        self.preset_note.setWordWrap(True)
+        lay.addWidget(self.preset_note)
+        self._reload_presets()
+
+    def _reload_presets(self, current: Optional[str] = None):
+        self.preset_box.blockSignals(True)
+        self.preset_box.clear()
+        self.preset_box.addItem(self.NO_PRESET, None)
+        for name in self.store.names():
+            self.preset_box.addItem(name, name)
+        self.preset_box.setCurrentIndex(max(self.preset_box.findData(current), 0) if current else 0)
+        self.preset_box.blockSignals(False)
+        self.delete_preset_button.setEnabled(bool(self.store.names()))
+
+    def _preset_chosen(self, _index: int):
+        name = self.preset_box.currentData()
+        if name:
+            self.apply_preset(name)
+
+    def apply_preset(self, name: str) -> List[str]:
+        """Tick exactly the preset's columns; returns the preset columns that are not in this data."""
+        wanted = self.store.get(name)
+        present = {i.text() for i in self._items()}
+        for item in self._items():
+            item.setCheckState(Qt.CheckState.Checked if item.text() in wanted else Qt.CheckState.Unchecked)
+        missing = [n for n in wanted if n not in present]
+        found = len(wanted) - len(missing)
+        self.preset_note.setText(f"{name}: {found} of {len(wanted)} columns found"
+                                 + (f"; not in this data: {', '.join(missing)}" if missing else ""))
+        if self.preset_box.currentData() != name:
+            self._reload_presets(name)
+        return missing
+
+    def save_preset(self, name: str) -> None:
+        self.store.save(name, self.selected())
+        self._reload_presets(name.strip())
+        self.preset_note.setText(f"Saved preset {name.strip()} ({len(self.selected())} columns)")
+
+    def import_preset(self, path: str) -> str:
+        name, variables = self.store.import_file(path)
+        self._reload_presets(name)
+        self.apply_preset(name)
+        return name
+
+    def delete_presets(self, names: List[str]) -> int:
+        n = self.store.delete(names)
+        self._reload_presets()
+        self.preset_note.setText(f"Deleted {n} preset{'s' if n != 1 else ''}")
+        return n
+
+    def save_preset_dialog(self):
+        if not self.selected():
+            self.preset_note.setText("Tick at least one column first")
+            return
+        name, ok = QInputDialog.getText(self, "Save preset", "Preset name:",
+                                        text=self.preset_box.currentData() or "")
+        if not ok or not name.strip():
+            return
+        if name.strip() in self.store.names() and QMessageBox.question(
+                self, "Save preset", f"Replace the preset {name.strip()}?") != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            self.save_preset(name)
+        except (OSError, ValueError) as e:
+            QMessageBox.warning(self, "Save preset", str(e))
+
+    def import_preset_dialog(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Variable list", "", "CSV or Excel (*.csv *.xlsx *.xls)")
+        if path:
+            try:
+                self.import_preset(path)
+            except (OSError, ValueError) as e:
+                QMessageBox.warning(self, "Import preset", str(e))
+
+    def delete_presets_dialog(self):
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Delete presets")
+        lay = QVBoxLayout(dlg)
+        lst = QListWidget()
+        for name in self.store.names():
+            item = QListWidgetItem(name)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Unchecked)
+            lst.addItem(item)
+        lay.addWidget(lst)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        buttons.addButton("Delete", QDialogButtonBox.ButtonRole.AcceptRole)
+        buttons.accepted.connect(dlg.accept)
+        buttons.rejected.connect(dlg.reject)
+        lay.addWidget(buttons)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            names = [lst.item(i).text() for i in range(lst.count()) if lst.item(i).checkState() == Qt.CheckState.Checked]
+            if names:
+                self.delete_presets(names)
 
 
 class OutlierDialog(QDialog):
@@ -633,6 +757,8 @@ class MainWindow(QMainWindow):
         self.report_thread: Optional[QThread] = None
         self.report_progress: Optional[QProgressDialog] = None
         self.plot_windows: List[QMainWindow] = []
+        self.presets = PresetStore()
+        self.drive_dialog = None
         self.setWindowTitle("Optical Metrology Tools")
         self.resize(1400, 860)
         self.setAcceptDrops(True)
@@ -647,7 +773,14 @@ class MainWindow(QMainWindow):
         tb.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.addToolBar(tb)
         c = QColor(self.colors["text"])
-        self.act_open = tb.addAction(icons.icon("folder-open", c), "Open", self.open_dialog)
+        self.act_open = QAction(icons.icon("folder-open", c), "Open", self)
+        self.act_open.triggered.connect(self.open_dialog)
+        open_menu = QMenu(self)
+        open_menu.addAction(icons.icon("folder-open", c), "Open file…", self.open_dialog)
+        open_menu.addAction(icons.icon("cloud-download", c), "Download from Google Drive…", self.drive_dialog_open)
+        self.act_open.setMenu(open_menu)
+        tb.addAction(self.act_open)
+        tb.widgetForAction(self.act_open).setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
         self.act_specs = QAction(icons.icon("ruler", c), "Specs", self)
         specs_menu = QMenu(self)
         specs_menu.addAction("Edit spec limits table", lambda: self.tabs.setCurrentWidget(self.spec_tab))
@@ -663,7 +796,13 @@ class MainWindow(QMainWindow):
         self.act_clean.setMenu(clean_menu)
         tb.addAction(self.act_clean)
         tb.widgetForAction(self.act_clean).setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self.act_vars = tb.addAction(icons.icon("list-checks", c), "Variables", self.variables_dialog)
+        self.act_vars = QAction(icons.icon("list-checks", c), "Variables", self)
+        self.act_vars.triggered.connect(self.variables_dialog)
+        self.presets_menu = QMenu(self)
+        self.presets_menu.aboutToShow.connect(self._fill_presets_menu)
+        self.act_vars.setMenu(self.presets_menu)
+        tb.addAction(self.act_vars)
+        tb.widgetForAction(self.act_vars).setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
         tb.addSeparator()
         self.act_pc = tb.addAction(icons.icon("play", QColor("#ffffff")), "Process Capability",
                                    lambda: self.run_capability())
@@ -672,6 +811,23 @@ class MainWindow(QMainWindow):
         self.act_corr = tb.addAction(icons.icon("chart-scatter", c), "Correlation", self.open_correlation)
         tb.addSeparator()
         self.act_export = tb.addAction(icons.icon("file-down", c), "Export data", self.export_dialog)
+        self.act_jmp = QAction(icons.icon("file-code", c), "JMP", self)
+        self.act_jmp.setToolTip("Open the data in JMP and make JMP scripts")
+        self.jmp_menu = QMenu(self)
+        self.act_open_in_jmp = self.jmp_menu.addAction(icons.icon("external-link", c), "Open this data in JMP",
+                                                       self.open_data_in_jmp)
+        self.jmp_menu.addSeparator()
+        tools = self.jmp_menu.addMenu("JMP tool scripts")
+        for t in jsl_scripts.TOOL_SCRIPTS:
+            a = tools.addAction(t.label, lambda key=t.key: self.open_tool_script(key))
+            a.setToolTip(t.description)
+        tools.setToolTipsVisible(True)
+        self.jmp_menu.addSeparator()
+        self.act_spec_script = self.jmp_menu.addAction("Spec limits script from the table…", self.spec_script_dialog)
+        self.jmp_menu.addAction("Best Fit report script from JMP code…", self.best_fit_script_dialog)
+        self.act_jmp.setMenu(self.jmp_menu)
+        tb.addAction(self.act_jmp)
+        tb.widgetForAction(self.act_jmp).setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
 
     def _build_body(self):
         split = QSplitter(Qt.Orientation.Horizontal)
@@ -735,8 +891,9 @@ class MainWindow(QMainWindow):
         self.excluded_tab.resizeColumnsToContents()
         self.tabs.setTabText(2, f"Excluded rows ({len(m.excluded)})" if len(m.excluded) else "Excluded rows")
         self.log_view.setPlainText("\n".join(m.log))
-        for a in (self.act_specs, self.act_clean, self.act_vars, self.act_export):
+        for a in (self.act_specs, self.act_clean, self.act_vars, self.act_export, self.act_open_in_jmp):
             a.setEnabled(loaded)
+        self.act_spec_script.setEnabled(loaded and not m.limits.empty)
         self.act_dupes.setEnabled(loaded and m.has_duplicate_columns())
         needed = ", ".join((m.core.sn_col_name, m.core.judge_col_name, m.core.date_col_name))
         self.act_dupes.setToolTip("" if loaded and m.has_duplicate_columns() else f"Needs the columns {needed}")
@@ -865,6 +1022,10 @@ class MainWindow(QMainWindow):
         self.refresh()
 
     def closeEvent(self, event):
+        if self.drive_dialog is not None and self.drive_dialog.background.busy:
+            QMessageBox.information(self, "Google Drive", "A download is still running. Close the window when it is done.")
+            event.ignore()
+            return
         if self.report_job is not None:
             self.report_job.cancel()
         if self.report_thread is not None:
@@ -914,6 +1075,95 @@ class MainWindow(QMainWindow):
         win.show()
         self._message("Correlation window opened")
         return win
+
+    # -- presets ----------------------------------------------------------------
+    def _fill_presets_menu(self):
+        menu = self.presets_menu
+        menu.clear()
+        menu.addAction("Choose variables…", self.variables_dialog)
+        menu.addSeparator()
+        names = self.presets.names() if self.model.data is not None else []
+        if not names:
+            a = menu.addAction("No saved presets" if self.model.data is not None else "Open a file first")
+            a.setEnabled(False)
+        for name in names:
+            menu.addAction(icons.icon("bookmark", QColor(self.colors["text"])), name,
+                           lambda n=name: self.apply_preset(n))
+
+    def apply_preset(self, name: str) -> List[str]:
+        """Use a saved preset as the analysis variables; returns its columns missing from this data."""
+        missing = self.model.apply_preset(name, self.presets.get(name))
+        self.refresh()
+        self.panel.show_column(self.panel.column)
+        self._message(self.model.log[-1])
+        return missing
+
+    # -- Google Drive -------------------------------------------------------------
+    def drive_dialog_open(self):
+        from src.qt.drive_dialog import DriveDialog
+        self.drive_dialog = DriveDialog(self, self.colors, self.drive_downloaded)
+        self.drive_dialog.show()
+        return self.drive_dialog
+
+    def drive_downloaded(self, path: str, ask_options: bool = True) -> bool:
+        """Open a downloaded file here when it is CSV or Excel; say what to do otherwise."""
+        name = os.path.basename(path)
+        if not path.lower().endswith(google_drive.DATA_EXTENSIONS):
+            hint = (" JMP files cannot be read here: open it in JMP and export it as CSV or Excel."
+                    if path.lower().endswith(".jmp") else " Only CSV and Excel files can be opened here.")
+            self.model._log(f"Downloaded {name} to {os.path.dirname(path)}.{hint}")
+            self.refresh()
+            if ask_options:
+                QMessageBox.information(self, "Google Drive", f"Saved {path}.{hint}")
+            return False
+        self.model._log(f"Downloaded {name} from Google Drive to {os.path.dirname(path)}")
+        if ask_options:
+            self._open_with_options(path)
+        else:
+            self.open_path(path)
+        return True
+
+    # -- JMP ----------------------------------------------------------------------
+    def open_data_in_jmp(self) -> Optional[str]:
+        path = self.model.core.file_path
+        if not path:
+            return None
+        used = jsl_scripts.open_in_jmp(path)
+        self._message(f"Opened {os.path.basename(path)} in {used}")
+        return used
+
+    def open_tool_script(self, key: str) -> str:
+        t = jsl_scripts.tool(key)
+        used = jsl_scripts.open_in_jmp(t.path)
+        self._message(f"{t.label}: opened {t.file} in {used}")
+        return used
+
+    def write_spec_script(self, path: str, open_after: bool = True) -> str:
+        text, written, skipped = jsl_scripts.spec_setup_script(self.model.limits_rows())
+        jsl_scripts.write_script(path, text)
+        self.model._log(f"Spec limits script for {written} variables saved to {os.path.basename(path)}")
+        self.refresh()
+        if open_after:
+            jsl_scripts.open_in_jmp(path)
+        self._message(f"Spec limits script saved: {path}")
+        return path
+
+    def spec_script_dialog(self):
+        default = jsl_scripts.default_script_path("spec_setup", self.model.core.file_path)
+        path, _ = QFileDialog.getSaveFileName(self, "Save spec limits script", default, "JMP script (*.jsl)")
+        if path:
+            try:
+                self.write_spec_script(path)
+            except (OSError, ValueError) as e:
+                QMessageBox.warning(self, "Spec limits script", str(e))
+
+    def best_fit_script_dialog(self):
+        from src.qt.jmp_dialogs import BestFitScriptDialog
+        dlg = BestFitScriptDialog(self, self.colors, self.model.core.file_path)
+        dlg.exec()
+        if dlg.written:
+            self._message(f"Best Fit script saved: {dlg.written}")
+        return dlg
 
     def export_data_path(self, path: str) -> str:
         out = self.model.export_data(path)
@@ -1028,7 +1278,9 @@ class MainWindow(QMainWindow):
             self.apply_outliers(dlg.tail.value(), dlg.q.value())
 
     def variables_dialog(self):
-        dlg = VariablesDialog(self, self.model.numeric_columns(), self.model.variables)
+        if self.model.data is None:
+            return
+        dlg = VariablesDialog(self, self.model.numeric_columns(), self.model.variables, self.presets)
         if dlg.exec() == QDialog.DialogCode.Accepted:
             self.choose_variables(dlg.selected())
 

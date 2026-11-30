@@ -5,18 +5,9 @@ import pandas as pd
 import pytest
 
 from src.core import capability_engine as ce
-from src.ui.pc_preview_dialog import PCPreviewDialog
+from src.qt.report_model import ReportModel
 
 RNG = np.random.default_rng(8)
-
-
-class Core:
-    def __init__(self, df):
-        self.processed_data = df
-        self.file_name, self.file_path = "edge.csv", None
-
-    def get_analysis_variables(self):
-        return list(self.processed_data.columns)
 
 
 CASES = {
@@ -53,9 +44,8 @@ def test_positive_only_distributions_skip_zeros_and_negatives():
 def test_constant_column_is_skipped_not_crashing():
     assert ce.best_fit(np.full(20, 3.3)) == []
     df = pd.DataFrame({"flat": np.full(20, 3.3), "ok": RNG.normal(0, 1, 20)})
-    d = PCPreviewDialog(None, Core(df), None)
-    d._calculate_initial_results()
-    assert list(d.pc_results) == ["ok"]
+    report = ReportModel(df)
+    assert report.names() == ["ok"] and report.skipped == {"flat": "no distribution could be fitted"}
 
 
 def test_missing_values_keep_order_for_moving_range():

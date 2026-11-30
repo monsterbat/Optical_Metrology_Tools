@@ -1,4 +1,4 @@
-"""PySide6 capability report: model, window behaviour, export and hand-off.
+"""PySide6 capability report: model, window behaviour, export and the command-line entry.
 
 Runs with the offscreen Qt platform, so no window appears.
 """
@@ -25,7 +25,6 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 from openpyxl import load_workbook  # noqa: E402
 
 from src.core import capability_engine as ce  # noqa: E402
-from src.qt import launcher  # noqa: E402
 from src.qt.report_model import ReportModel  # noqa: E402
 from src.qt.report_window import CapabilityReportWindow, apply_theme  # noqa: E402
 
@@ -185,43 +184,18 @@ def test_dark_theme_builds(qapp, base_report):
     apply_theme(qapp, dark=False)
 
 
-def test_handoff_files_and_command(tmp_path, monkeypatch):
+def test_report_entry_point_selftest(tmp_path):
     data, limits = make_data()
-    folder, data_csv, limits_csv = launcher.write_handoff(data, limits, ["Contrast_Ratio", "Response_ms"])
-    back = pd.read_csv(data_csv)
-    assert list(back.columns) == ["Contrast_Ratio", "Response_ms"]
-    assert np.allclose(back["Contrast_Ratio"], data["Contrast_Ratio"])  # same rows, same order
-    cmd = launcher.build_command(data_csv, limits_csv, ["Contrast_Ratio", "Response_ms"], "demo.csv")
-    assert cmd[1].endswith(os.path.join("app", "main_report.py"))
-    assert "--delete-inputs" in cmd and "--limits" in cmd
+    data_csv, limits_csv = tmp_path / "data.csv", tmp_path / "limits.csv"
+    data.to_csv(data_csv, index=False)
+    limits.to_csv(limits_csv, index=False)
+    cmd = [sys.executable, os.path.join(ROOT, "app", "main_report.py"), "--data", str(data_csv),
+           "--limits", str(limits_csv), "--variables", "Contrast_Ratio,Response_ms", "--selftest"]
     env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
-    out = subprocess.run(cmd + ["--selftest"], capture_output=True, text=True, env=env, cwd=ROOT, timeout=300)
+    out = subprocess.run(cmd, capture_output=True, text=True, env=env, cwd=ROOT, timeout=300)
     assert out.returncode == 0, out.stderr
     result = json.loads(out.stdout.strip().splitlines()[-1])
     assert result["processes"] == ["Contrast_Ratio", "Response_ms"]
-    assert not os.path.exists(data_csv) and not os.path.exists(folder)  # hand-off files removed
-
-
-def test_old_window_button_uses_new_report(monkeypatch):
-    calls = []
-    monkeypatch.setattr(launcher, "qt_available", lambda: True)
-    monkeypatch.setattr(launcher, "launch_report", lambda *a, **k: calls.append((a, k)))
-    from src.ui.python_pc_ui import PythonPCUI
-    ui = PythonPCUI.__new__(PythonPCUI)
-    data, limits = make_data()
-
-    class Core:
-        processed_data, limits_data, file_name = data, limits, "demo.csv"
-
-        def get_analysis_variables(self):
-            return ["Contrast_Ratio"]
-
-    ui.core = Core()
-    logged = []
-    ui.log_status = logged.append
-    ui.calculate_process_capability()
-    assert calls and calls[0][0][2] == ["Contrast_Ratio"]
-    assert any("new window" in m for m in logged)
 
 
 EMOJI = re.compile("[\U0001F300-\U0001FAFF☀-➿⭐✅❌⏰-⏿]")

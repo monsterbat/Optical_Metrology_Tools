@@ -237,6 +237,11 @@ class CapabilityReportWindow(QMainWindow):
         tb.addAction(icons.icon("copy", c), "Copy summary", self.copy_summary)
         self.act_export = tb.addAction(icons.icon("file-down", c), "Export report…", self.export_dialog)
         tb.addSeparator()
+        self.act_compare = tb.addAction(icons.icon("git-compare-arrows", c), "Compare with JMP…", self.compare_with_jmp)
+        self.act_compare.setToolTip("Run the same analysis in JMP and compare every index")
+        self.act_jmp_script = tb.addAction(icons.icon("file-code", c), "JMP script…", self.save_jmp_script_dialog)
+        self.act_jmp_script.setToolTip("Save a JMP Best Fit report script with the distributions selected here")
+        tb.addSeparator()
         tb.addAction(icons.icon("chevron-down", c), "Expand all", lambda: self._set_all_details(True))
         tb.addAction(icons.icon("chevron-right", c), "Collapse details", lambda: self._set_all_details(False))
         tb.addSeparator()
@@ -507,6 +512,38 @@ class CapabilityReportWindow(QMainWindow):
         if out:
             self.statusBar().showMessage(f"Excel report written: {out}", 8000)
         return out
+
+    def compare_with_jmp(self):
+        from src.qt.jmp_dialogs import CompareWithJmpDialog
+        dlg = CompareWithJmpDialog(self, self.report, self.colors)
+        self.compare_dialog = dlg  # kept so a JMP run in the background is not dropped
+        dlg.show()
+        return dlg
+
+    def closeEvent(self, event):
+        dlg = getattr(self, "compare_dialog", None)
+        if dlg is not None and dlg.background.busy:  # the JMP run's thread must end before its window goes
+            QMessageBox.information(self, "Compare with JMP", "JMP is still running. Close the report when it is done.")
+            event.ignore()
+            return
+        super().closeEvent(event)
+
+    def save_jmp_script(self, path: str, open_after: bool = True) -> str:
+        from src.io import jsl_scripts
+        from src.qt.jmp_dialogs import save_report_script
+        out = save_report_script(self.report, path, jsl_scripts.open_in_jmp if open_after else None)
+        self.statusBar().showMessage(f"JMP script saved: {out}", 8000)
+        return out
+
+    def save_jmp_script_dialog(self):
+        from src.io import jsl_scripts
+        default = jsl_scripts.default_script_path("jmp_pc_report_best_fit", self.source_path)
+        path, _ = QFileDialog.getSaveFileName(self, "Save JMP Best Fit script", default, "JMP script (*.jsl)")
+        if path:
+            try:
+                self.save_jmp_script(path)
+            except Exception as e:
+                QMessageBox.warning(self, "JMP script", f"Could not save the script: {e}")
 
     def export_names(self, only_expanded: bool) -> List[str]:
         return [n for n in self.report.names() if not only_expanded or self.detail_sections[n].is_expanded()]

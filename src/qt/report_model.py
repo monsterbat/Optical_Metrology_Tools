@@ -9,7 +9,7 @@ so everything the user sees can be tested without opening a window.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Sequence
+from typing import Callable, Dict, List, Optional, Sequence
 
 import numpy as np
 import pandas as pd
@@ -17,6 +17,10 @@ import pandas as pd
 from src.core import capability_engine as ce
 
 PPK_GOALS = (1.00, 1.33, 1.67)
+
+
+class ReportCancelled(Exception):
+    """Raised when the progress callback asks to stop."""
 DEFAULT_GOAL = 1.33
 
 
@@ -75,10 +79,13 @@ class ReportModel:
 
     def __init__(self, data: pd.DataFrame, limits: Optional[pd.DataFrame] = None,
                  variables: Optional[Sequence[str]] = None, jmp_version: int = 19,
-                 goal: float = DEFAULT_GOAL, distributions: Optional[Dict[str, str]] = None):
+                 goal: float = DEFAULT_GOAL, distributions: Optional[Dict[str, str]] = None,
+                 progress: Optional[Callable[[int, int, str], bool]] = None):
         """distributions: optional {variable: distribution key}; others use Best Fit.
         A requested distribution that cannot be fitted to the data falls back to
-        Best Fit and is listed in ``fallbacks``."""
+        Best Fit and is listed in ``fallbacks``.
+        progress(i, total, name) is called before each variable; returning False stops
+        the work with ReportCancelled (used by the window to show progress and cancel)."""
         self.jmp_version = jmp_version
         self.goal = goal
         self.skipped: Dict[str, str] = {}
@@ -86,7 +93,9 @@ class ReportModel:
         wanted = distributions or {}
         self.variables: Dict[str, VariableReport] = {}
         names = list(variables) if variables else [c for c in data.columns if pd.api.types.is_numeric_dtype(data[c])]
-        for name in names:
+        for i, name in enumerate(names):
+            if progress is not None and progress(i, len(names), name) is False:
+                raise ReportCancelled()
             if name not in data.columns:
                 self.skipped[name] = "column not found"
                 continue

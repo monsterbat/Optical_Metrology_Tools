@@ -88,7 +88,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name='Optical Data Analysis Tools',
+    name='Optical Metrology Tools',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -108,17 +108,17 @@ coll = COLLECT(
     strip=False,
     upx=True,
     upx_exclude=[],
-    name='Optical Data Analysis Tools',
+    name='Optical Metrology Tools',
 )
 
 app = BUNDLE(
     coll,
-    name='Optical Data Analysis Tools.app',
+    name='Optical Metrology Tools.app',
     icon=None,
     bundle_identifier='com.monsterbat.opticalmetrologytools.python',
     info_plist={
-        'CFBundleName': 'Optical Data Analysis Tools',
-        'CFBundleDisplayName': 'Optical Data Analysis Tools',
+        'CFBundleName': 'Optical Metrology Tools',
+        'CFBundleDisplayName': 'Optical Metrology Tools',
         'CFBundleShortVersionString': '1.0.0',
         'CFBundleVersion': '1.0.0',
         'NSPrincipalClass': 'NSApplication',

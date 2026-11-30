@@ -146,7 +146,7 @@ def test_panel_distribution_reaches_report(win, qapp):
     w.select_column("Response_ms")
     idx = next(i for i, (_label, key) in enumerate(DIST_CHOICES) if key == "weibull")
     w.panel.dist.setCurrentIndex(idx)
-    rep = w.run_capability()
+    rep = w.run_capability(background=False)
     assert rep is not None
     assert rep.report.variables["Response_ms"].fit.key == "weibull"
     row = next(r for r in w.spec_tab.model.rows if r["Variable"] == "Response_ms")
@@ -157,7 +157,7 @@ def test_report_numbers_follow_processed_data(win):
     w, _p, lpath, _df = win
     w.remove_duplicates()
     w.load_limits_path(lpath)
-    rep = w.run_capability()
+    rep = w.run_capability(background=False)
     for name in VARS:
         x = w.model.data[name].to_numpy(float)
         lsl, usl, target = w.model.spec(name)

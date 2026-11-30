@@ -70,7 +70,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='DataAnalysisTools_Full',  # ← 應用程式名稱
+    name='OpticalMetrologyTools_Full',  # ← 應用程式名稱
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -88,14 +88,14 @@ exe = EXE(
 # macOS App Bundle
 app = BUNDLE(
     exe,
-    name='Data Analysis Tools.app',
+    name='Optical Metrology Tools (Full).app',
     icon=None,
     bundle_identifier='com.monsterbat.opticalmetrologytools.full',
     info_plist={
         'NSPrincipalClass': 'NSApplication',
         'NSHighResolutionCapable': 'True',
         'CFBundleShortVersionString': '1.3',
-        'CFBundleDisplayName': 'Data Analysis Tools - Full Edition',
+        'CFBundleDisplayName': 'Optical Metrology Tools - Full Edition',
     },
 )
 

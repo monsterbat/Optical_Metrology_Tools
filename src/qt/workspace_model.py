@@ -20,11 +20,12 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import numpy as np
 import pandas as pd
 
-from src.core.data_processor import PythonPCCore
+from src.core.data_processor import PythonPCCore, quantile_range_bounds
 from src.core import capability_engine as ce
 from src.qt.report_model import ReportModel
 
 LIMIT_COLUMNS = ["Variable", "LSL", "USL", "Target"]
+NUMERIC_SHARE = 0.9  # a text column counts as a measurement when at least 90 % of its filled cells are numbers
 DIST_NAME = dict(ce.DISPLAY_NAMES)                                  # key -> display name
 DIST_KEY = {v.lower(): k for k, v in ce.DISPLAY_NAMES.items()}       # display name -> key
 DIST_KEY.update({k: k for k in ce.DISPLAY_NAMES})                    # keys are accepted too
@@ -46,7 +47,9 @@ def _quiet(fn, *args, **kwargs):
 class WorkspaceModel:
     def __init__(self):
         self.core = PythonPCCore()
+        self.core.save_excluded_files = False  # excluded rows are listed in the window, not written next to the data
         self.variables: List[str] = []
+        self.text_cells: Dict[str, int] = {}  # column -> text cells ignored when the column was read as numbers
         self.distributions: Dict[str, str] = {}  # variable -> engine key; missing = Best Fit
         self.excluded = pd.DataFrame()
         self.duplicates_removed: Optional[int] = None
@@ -76,6 +79,7 @@ class WorkspaceModel:
             raise ValueError(f"Could not read {os.path.basename(path)}")
         df = self.core.processed_data
         df.index = pd.RangeIndex(start=1, stop=len(df) + 1, name="Row")
+        self.text_cells = self._numbers_with_text(df)
         self.core.raw_data = df.copy()
         self.core.processed_data = df
         self.variables = self.numeric_columns()
@@ -84,6 +88,30 @@ class WorkspaceModel:
         self.excluded = pd.DataFrame()
         self.duplicates_removed = self.outliers_removed = None
         self._log(f"Loaded {self.file_name}: {len(df)} rows, {len(df.columns)} columns")
+        for col, n in self.text_cells.items():
+            self._log(f"{col}: {n} text cell{'s' if n != 1 else ''} ignored (read as missing values)")
+
+    def _numbers_with_text(self, df: pd.DataFrame) -> Dict[str, int]:
+        """Turn measurement columns that contain a few text cells ("N/A", "--") into numbers.
+
+        Read as text, such a column would drop out of the analysis list without a word.
+        Station columns (serial number, result, time) are left alone. Returns the number
+        of ignored text cells per converted column; df is changed in place."""
+        station = {self.core.sn_col_name, self.core.judge_col_name, self.core.date_col_name}
+        found = {}
+        for col in df.columns:
+            if col in station or pd.api.types.is_numeric_dtype(df[col]):
+                continue
+            cells = df[col].map(lambda v: v.strip() if isinstance(v, str) else v)
+            filled = cells[cells.notna() & (cells.astype(str) != "")]
+            if filled.empty:
+                continue
+            numbers = pd.to_numeric(filled, errors="coerce")
+            ok = int(numbers.notna().sum())
+            if ok and ok >= NUMERIC_SHARE * len(filled):
+                df[col] = pd.to_numeric(cells, errors="coerce")
+                found[col] = len(filled) - ok
+        return found
 
     def numeric_columns(self) -> List[str]:
         return self.core.get_available_variables() if self.data is not None else []
@@ -130,8 +158,8 @@ class WorkspaceModel:
     def preview_outliers(self, tail: float, q: float) -> pd.DataFrame:
         """Rows the quantile-range rule would exclude, one line per row and column.
 
-        Same rule as PythonPCCore.exclude_outliers: outside
-        [Q_tail - q*(Q_(1-tail) - Q_tail), Q_(1-tail) + q*(Q_(1-tail) - Q_tail)].
+        Same rule and the same bounds function as PythonPCCore.exclude_outliers
+        (JMP Quantile Range Outliers with JMP's quantile definition).
         """
         rows = []
         for col in self.variables:
@@ -140,9 +168,7 @@ class WorkspaceModel:
             values = self.data[col].dropna()
             if values.empty:
                 continue
-            lo_q, hi_q = values.quantile(tail), values.quantile(1 - tail)
-            iqr = hi_q - lo_q
-            lower, upper = lo_q - q * iqr, hi_q + q * iqr
+            lower, upper = quantile_range_bounds(values, tail, q)
             mask = (self.data[col] < lower) | (self.data[col] > upper)
             for row, value in self.data.loc[mask, col].items():
                 rows.append({"Row": row, "Column": col, "Value": value, "Lower bound": lower, "Upper bound": upper})
@@ -362,11 +388,18 @@ class WorkspaceModel:
         else:
             self.distributions.pop(name, None)
 
-    def build_report(self, goal: float = 1.33) -> ReportModel:
+    def report_builder(self, goal: float = 1.33):
+        """A function progress -> ReportModel working on a copy of the current state,
+        so it can run in a background thread while the window stays usable."""
         if self.data is None or not self.variables:
             raise ValueError("Load data and choose at least one variable first")
-        return ReportModel(self.data, self.limits, self.variables, goal=goal,
-                           distributions={k: v for k, v in self.distributions.items() if k in self.variables})
+        data, limits, variables = self.data.copy(), self.limits.copy(), list(self.variables)
+        distributions = {k: v for k, v in self.distributions.items() if k in self.variables}
+        return lambda progress=None: ReportModel(data, limits, variables, goal=goal,
+                                                 distributions=distributions, progress=progress)
+
+    def build_report(self, goal: float = 1.33) -> ReportModel:
+        return self.report_builder(goal)()
 
     def export_data(self, path: str) -> str:
         df = self.data.copy()

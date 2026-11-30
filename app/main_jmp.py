@@ -28,7 +28,7 @@ def main():
     root = create_main_window()
     
     # Modify window title to indicate JMP version
-    root.title("Data Analysis Tools v1.3 - JMP Edition")
+    root.title("Optical Metrology Tools - JMP Edition")
 
     # Create header UI with description and instruction link
     create_header_ui(root)

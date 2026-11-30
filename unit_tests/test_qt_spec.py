@@ -135,7 +135,7 @@ def test_table_distribution_reaches_report(win):
     w, lpath, _ = win
     w.load_limits_path(lpath)
     w.spec_tab.model.setData(cell(w, "Center_Luminance", "Distribution"), "gamma")
-    rep = w.run_capability()
+    rep = w.run_capability(background=False)
     assert rep.report.variables["Center_Luminance"].fit.key == "gamma"
     assert w.spec_tab.model.data(cell(w, "Center_Luminance", "Distribution")) == "Gamma"
 

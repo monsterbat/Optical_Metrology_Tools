@@ -115,7 +115,8 @@ def test_outlier_preview_matches_exclusion(win):
     dlg = OutlierDialog(w, w.model, w.colors)
     preview = w.model.preview_outliers(dlg.tail.value(), dlg.q.value())
     assert 6 in set(preview["Row"])  # the planted 9000 is file data row 6
-    assert "rows would be excluded" in dlg.count.text() and dlg.exclude_button.isEnabled()
+    n = preview["Row"].nunique()
+    assert dlg.count.text() == f"{n} row{'s' if n != 1 else ''} would be excluded" and dlg.exclude_button.isEnabled()
     before = set(w.model.data.index)
     removed = w.apply_outliers(dlg.tail.value(), dlg.q.value())
     gone = before - set(w.model.data.index)

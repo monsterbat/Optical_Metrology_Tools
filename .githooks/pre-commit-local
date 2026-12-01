@@ -15,6 +15,7 @@
 ⚠️ 閘門自己壞掉時「擋下來」而不是放行 —— 這裡的代價是「存不了檔」,
    比「機密上了公開 repo」小太多。(跟共用那支的取捨方向刻意相反。)
 """
+import hashlib
 import os
 import re
 import subprocess
@@ -29,6 +30,12 @@ BLOCK_PATH = [
     (re.compile(r"\.(png|jpg|jpeg|gif|bmp|tif|tiff|pdf|pptx|docx)$", re.I), "圖片或文件(可能是畫面截圖)"),
 ]
 
+# 例外只有一個:README 的截圖。assets/readme/ 底下的 .png,只有內容雜湊列在
+# assets/readme/reviewed.sha256 的才放行;圖改了一個位元組就對不上,照樣擋。
+# 清單要有人看過圖才手動更新,截圖程式不會自己寫。
+REVIEWED_DIR = "assets/readme/"
+REVIEWED_LIST = REVIEWED_DIR + "reviewed.sha256"
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 GITDIR = subprocess.run(["git", "rev-parse", "--git-dir"],
                         capture_output=True, text=True).stdout.strip() or ".git"
@@ -39,6 +46,20 @@ def staged():
     out = subprocess.run(["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR"],
                          capture_output=True, text=True).stdout
     return [p for p in out.splitlines() if p.strip()]
+
+
+def staged_blob(p):
+    return subprocess.run(["git", "show", f":{p}"], capture_output=True).stdout
+
+
+def reviewed_hashes():
+    text = staged_blob(REVIEWED_LIST).decode("utf-8", "ignore")
+    return {l.split()[0].lower() for l in text.splitlines() if l.strip() and not l.startswith("#")}
+
+
+def is_reviewed_image(p, hashes):
+    return (p.startswith(REVIEWED_DIR) and p.lower().endswith(".png")
+            and hashlib.sha256(staged_blob(p)).hexdigest() in hashes)
 
 
 def load_words():
@@ -55,7 +76,10 @@ def main():
         return 0
 
     bad = []
+    hashes = reviewed_hashes()
     for p in files:
+        if is_reviewed_image(p, hashes):
+            continue
         for rx, why in BLOCK_PATH:
             if rx.search(p):
                 bad.append((p, why))

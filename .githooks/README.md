@@ -23,6 +23,11 @@ publishing something that cannot be unpublished.
 | Images and documents | `.png` `.jpg` `.gif` `.pdf` `.pptx` `.docx` — screenshots leak what text scanners cannot see |
 | Words | read from `.git/forbidden-words.txt` |
 
+One exception: a `.png` under `assets/readme/` passes only when its SHA-256 is
+listed in `assets/readme/reviewed.sha256`. Someone adds a line after looking at the
+image; change one byte, or put the same image anywhere else, and it is blocked
+again. The screenshot script never writes that list.
+
 The word list lives inside `.git/` on purpose: git never tracks anything under
 `.git`, so the words themselves are not published by the guard that blocks them.
 

@@ -12,7 +12,7 @@ import pytest  # noqa: E402
 
 pytest.importorskip("PySide6")
 
-from matplotlib.patches import Rectangle  # noqa: E402
+from matplotlib.patches import PathPatch, Rectangle  # noqa: E402
 from openpyxl import load_workbook  # noqa: E402
 from PySide6.QtGui import QGuiApplication  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
@@ -190,6 +190,16 @@ def test_box_window_modes(qapp, dataset, tmp_path):
     lines = QGuiApplication.clipboard().text().splitlines()
     assert lines[0].split("\t")[0] == "Variable" and len(lines) == 1 + len(names)
     w.close()
+
+
+def test_box_has_no_notch(dataset):
+    # a single box has no second median to compare a notch against, so boxes are drawn plain
+    data, limits = dataset
+    for mode in ("single", "multiple"):
+        fig, _ = rr.box_figure(data, ["Center_Luminance", "Contrast_Ratio"], spec_fn(limits), mode=mode)
+        boxes = [p for ax in fig.axes for p in ax.patches if isinstance(p, PathPatch)]
+        # a plain box path is 4 corners + back to start + close = 6 vertices; a notched one has 12
+        assert boxes and all(len(p.get_path().vertices) == 6 for p in boxes)
 
 
 def test_normalized_box_scaling(dataset):

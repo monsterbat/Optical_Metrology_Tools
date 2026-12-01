@@ -715,7 +715,7 @@ class OutlierDialog(QDialog):
     def update_preview(self):
         df = self.model.preview_outliers(self.tail.value(), self.q.value())
         rows = df["Row"].nunique() if len(df) else 0
-        self.count.setText(f"{rows} rows would be excluded" if rows else "No outliers with these settings")
+        self.count.setText(f"{rows} row{'s' if rows != 1 else ''} would be excluded" if rows else "No outliers with these settings")
         self.preview_model.set_frame(df.set_index("Row") if len(df) else df)
         self.exclude_button.setEnabled(rows > 0)
 

@@ -1,0 +1,10 @@
+# README screenshots that a person has looked at: only these exact files pass the commit guard.
+# Rebuilt with examples/readme_screenshots.py from the made-up sample data; add a line only after viewing the image.
+07f89da9fea1e490b1cf258193412904f6538ac6a965886810c87c9da7fa9877  01_open_data.png
+f33159b11e8b2a29172961952f6503b699a51a847cd7432e5b9fe119a066ca87  02_remove_duplicates.png
+5531949a9849faec5739d0f856af1c963fbe572a6c5240235480373bf8105ecd  03_exclude_outliers.png
+c0f0c8c6744a04b2bc18286c97e47975e9d6daa7693818f3cead573fe29c459a  04_spec_limits.png
+d578e50b2172d6dcb977b5011fe0380afcba31bde038b5105a555fed8587fab9  05_report_summary.png
+40f59db81344549408c150e7d5066b92c3259121514e4466e51322937912a416  06_report_detail.png
+ded2e123e80a27118a2d5bd25b295d6a62ef2bcc3c8afebead0cb4797edae0e5  07_box_plot.png
+025b995c05b1a1dd894553b82f126956984ecbfa49756576e259e4a4d922a59d  08_correlation.png

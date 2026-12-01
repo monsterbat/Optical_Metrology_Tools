@@ -278,7 +278,7 @@ def _box_on(ax, x, lsl, usl, target, vertical, violin, label, stats_box):
             b.set_facecolor(C["bar"])
             b.set_edgecolor(C["accent"])
             b.set_alpha(0.35)
-    ax.boxplot(x, positions=[0], vert=vertical, widths=0.35, notch=len(x) >= 10, patch_artist=True,
+    ax.boxplot(x, positions=[0], vert=vertical, widths=0.35, patch_artist=True,
                boxprops=dict(facecolor="white", edgecolor=C["text"]), medianprops=dict(color=C["accent"], lw=2),
                flierprops=dict(marker="o", markersize=4, markeredgecolor=C["text"]), showmeans=True,
                meanprops=dict(marker="D", markersize=4, markerfacecolor=C["spec"], markeredgecolor=C["spec"]))

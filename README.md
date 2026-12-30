@@ -27,7 +27,7 @@ Open a CSV or Excel file, set aside retests and broken readings, enter the spec 
 ```bash
 git clone https://github.com/monsterbat/Optical_Metrology_Tools.git
 cd Optical_Metrology_Tools
-pip install -r requirements.txt        # Python 3.12 or newer
+pip install -r requirements.txt        # Python 3.12, not newer
 python examples/make_sample_data.py    # writes two made-up CSV files into examples/
 python app/main_qt.py                  # opens the main window
 ```
@@ -55,7 +55,7 @@ The left side of the main window lists the same steps and ticks each one off as 
 
 ![Main window with the sample data open](assets/readme/01_open_data.png)
 
-- Click **Open**, or drop the file on the window. CSV and Excel both work; for Excel you choose the sheet and the first data row.
+- Click **Open**, or drop the file on the window. CSV and Excel both work; for Excel you choose the sheet and the first data row. CSV files with Chinese column names open too, whether saved as UTF-8, Big5 or GBK.
 - The file needs one row per test and one column per measured value. The sample has 318 rows: 300 panels, 18 of them tested twice.
 - Click a column to see its histogram, mean and standard deviation on the right.
 - The arrow next to **Open** downloads a file shared on Google Drive: paste the link (the file must be shared as "Anyone with the link").
@@ -178,7 +178,7 @@ For data that follows a Normal curve, Ppk translates into the share expected out
 
 | Category | Technology |
 |---|---|
-| Language | Python 3.12+ |
+| Language | Python 3.12 (the pinned packages have no builds for 3.13 and later) |
 | Interface | PySide6 (Qt for Python, LGPL-3.0), pyqtgraph |
 | Data | pandas, numpy |
 | Statistics | scipy (stats, optimize, special) |
@@ -230,7 +230,7 @@ Licensed under the [MIT License](LICENSE). Third-party notices are in [THIRD_PAR
 ```bash
 git clone https://github.com/monsterbat/Optical_Metrology_Tools.git
 cd Optical_Metrology_Tools
-pip install -r requirements.txt        # 需要 Python 3.12 以上
+pip install -r requirements.txt        # 要用 Python 3.12,3.13 以後裝不起來
 python examples/make_sample_data.py    # 在 examples/ 產生兩個模擬數據的 CSV
 python app/main_qt.py                  # 打開主畫面
 ```
@@ -258,7 +258,7 @@ flowchart LR
 
 ![打開模擬數據後的主畫面](assets/readme/01_open_data.png)
 
-- 按 **Open**,或把檔案拖到視窗上。CSV 和 Excel 都可以;Excel 會讓你選工作表和資料從第幾列開始。
+- 按 **Open**,或把檔案拖到視窗上。CSV 和 Excel 都可以;Excel 會讓你選工作表和資料從第幾列開始。欄名有中文的 CSV 也讀得到,存成 UTF-8、Big5 或 GBK 都可以。
 - 檔案的格式是一次測試一列、一個量測項目一欄。模擬數據有 318 列:300 片面板，其中 18 片測了兩次。
 - 點任何一欄，右邊會顯示它的分布圖、平均和標準差。
 - **Open** 旁邊的箭頭可以下載 Google Drive 分享的檔案：貼上連結即可，檔案要設成「知道連結的人都能檢視」。

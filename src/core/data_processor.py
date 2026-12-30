@@ -13,6 +13,9 @@ from datetime import datetime
 from typing import Dict, List, Tuple, Optional, Any
 from scipy import stats
 import warnings
+
+from src.utils.csv_files import read_csv
+
 warnings.filterwarnings('ignore')
 
 def quantile_range_bounds(values, tail: float, q: float) -> Tuple[float, float]:
@@ -76,9 +79,9 @@ class PythonPCCore:
                 if data_start_row > 0:
                     # data_start_row是1-based，轉換為0-based，然後跳過從第1行到data_start_row-1行
                     skip_rows = list(range(1, data_start_row)) if data_start_row > 1 else None
-                    self.raw_data = pd.read_csv(file_path, header=0, skiprows=skip_rows)
+                    self.raw_data = read_csv(file_path, header=0, skiprows=skip_rows)
                 else:
-                    self.raw_data = pd.read_csv(file_path)
+                    self.raw_data = read_csv(file_path)
             elif file_path.lower().endswith(('.xlsx', '.xls')):
                 # 讀取Excel檔案
                 if data_start_row > 0:
@@ -260,7 +263,7 @@ class PythonPCCore:
         """
         try:
             if limits_file_path.lower().endswith('.csv'):
-                limits_df = pd.read_csv(limits_file_path)
+                limits_df = read_csv(limits_file_path)
             elif limits_file_path.lower().endswith(('.xlsx', '.xls')):
                 limits_df = pd.read_excel(limits_file_path)
             else:

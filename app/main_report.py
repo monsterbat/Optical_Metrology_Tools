@@ -19,11 +19,13 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 import pandas as pd  # noqa: E402
 
+from src.utils.csv_files import read_csv  # noqa: E402
+
 
 def read_table(path: str, sheet=None) -> pd.DataFrame:
     if path.lower().endswith((".xlsx", ".xls")):
         return pd.read_excel(path, sheet_name=sheet or 0)
-    return pd.read_csv(path)
+    return read_csv(path)
 
 
 def main(argv=None) -> int:

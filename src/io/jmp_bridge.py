@@ -26,6 +26,8 @@ from typing import Dict, Iterable, List, Optional, Sequence
 import numpy as np
 import pandas as pd
 
+from src.utils.csv_files import read_csv
+
 # capability_engine key -> name used inside Dist( ) in JSL.
 # Seen in official JSL examples (jsl.jmp.com): Lognormal, Weibull, Johnson, Gamma, Best Fit;
 # Normal is the default and takes no Dist() suffix. The others follow the names in
@@ -231,7 +233,7 @@ _JMP_COLUMNS = {
 
 def read_jmp_summary(path: str) -> pd.DataFrame:
     """Read a summary table exported from JMP; column names normalised to our keys."""
-    df = pd.read_csv(path)
+    df = read_csv(path)
     rename = {}
     for col in df.columns:
         key = _JMP_COLUMNS.get(str(col).strip().lower())

@@ -17,6 +17,8 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import pandas as pd
 
+from src.utils.csv_files import read_csv
+
 APP_FOLDER = "Optical Metrology Tools"
 FILE_NAME = "variable_presets.json"
 COMMENT = "Groups of analysis variables saved in Optical Metrology Tools."
@@ -46,7 +48,7 @@ def read_variable_list(path: str) -> List[str]:
     if path.lower().endswith((".xlsx", ".xls")):
         df = pd.read_excel(path, header=None)
     elif path.lower().endswith(".csv"):
-        df = pd.read_csv(path, header=None)
+        df = read_csv(path, header=None)
     else:
         raise ValueError("Choose a CSV or Excel file")
     if df.empty or df.shape[1] == 0:

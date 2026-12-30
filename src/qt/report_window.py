@@ -531,8 +531,10 @@ class CapabilityReportWindow(QMainWindow):
     def save_jmp_script(self, path: str, open_after: bool = True) -> str:
         from src.io import jsl_scripts
         from src.qt.jmp_dialogs import save_report_script
-        out = save_report_script(self.report, path, jsl_scripts.open_in_jmp if open_after else None)
+        out = save_report_script(self.report, path)
         self.statusBar().showMessage(f"JMP script saved: {out}", 8000)
+        if open_after and not jsl_scripts.open_in_jmp(out):
+            QMessageBox.information(self, "JMP script saved", jsl_scripts.not_opened_text(out))
         return out
 
     def save_jmp_script_dialog(self):

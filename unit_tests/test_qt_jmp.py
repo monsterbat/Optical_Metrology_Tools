@@ -305,6 +305,38 @@ def test_report_window_saves_best_fit_script(qapp, colors, track, base_report, l
     w.close()
 
 
+def test_windows_without_jmp_says_so(qapp, colors, track, base_report, launched, monkeypatch, tmp_path):
+    """No JMP and no program for .jsl: scripts are still saved, nothing is started, and a message says why."""
+    from PySide6.QtWidgets import QMessageBox
+    shown = []
+    monkeypatch.setattr(QMessageBox, "information", lambda parent, title, text: shown.append((title, text)))
+    monkeypatch.setattr(jb, "find_jmp", lambda: None)
+    monkeypatch.setattr(jb, "windows_app_for", lambda extension: None)
+    monkeypatch.setattr(jsl_scripts.platform, "system", lambda: "Windows")
+    data, _ = make_data()
+    csv = tmp_path / "d.csv"
+    data.to_csv(csv, index=False)
+    w = MainWindow(colors)
+    w.open_path(str(csv))
+    w.model.set_spec("Thickness", 8.5, 11.5, 10.0)
+    report = CapabilityReportWindow(copy.deepcopy(base_report), colors, "demo.csv", str(csv))
+    dlg = BestFitScriptDialog(None, colors, str(csv))
+    track(dlg)
+    dlg.code.setPlainText(SAVED_FROM_JMP)
+    spec, best, rep = (str(tmp_path / f"{n}.jsl") for n in ("spec", "best", "rep"))
+    steps = [(lambda: w.open_data_in_jmp(), str(csv)),
+             (lambda: w.open_tool_script("launch"), jsl_scripts.tool("launch").path),
+             (lambda: w.write_spec_script(spec), spec), (lambda: dlg.generate(best), best),
+             (lambda: dlg.launch_button.click(), jsl_scripts.tool("launch").path),
+             (lambda: report.save_jmp_script(rep), rep)]
+    for n, (press, path) in enumerate(steps, 1):
+        press()
+        assert len(shown) == n and "JMP was not found" in shown[-1][1] and os.path.abspath(path) in shown[-1][1]
+    assert all(os.path.getsize(p) for p in (spec, best, rep)) and launched == []
+    w.close()
+    report.close()
+
+
 def test_default_script_path_next_to_the_data(tmp_path):
     from datetime import datetime
     p = jsl_scripts.default_script_path("spec_setup", str(tmp_path / "d.csv"), datetime(2026, 11, 30, 9, 5, 1))

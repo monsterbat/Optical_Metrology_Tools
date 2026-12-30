@@ -213,14 +213,24 @@ def open_command(path: str, jmp_path: Optional[str] = None, system: Optional[str
     return ["xdg-open", path]
 
 
+def not_opened_text(path: str) -> str:
+    """What to tell the user when open_in_jmp returned ''."""
+    return ("JMP was not found on this computer, so the file was not opened. "
+            f"Open it on a computer that has JMP:\n\n{os.path.abspath(path)}")
+
+
 def open_in_jmp(path: str, jmp_path: Optional[str] = None,
                 popen: Optional[Callable[[Sequence[str]], object]] = None) -> str:
-    """Open a file (script or data) in JMP without waiting for it. Returns 'JMP' or 'default application'."""
+    """Open a file (script or data) in JMP without waiting for it.
+
+    Returns 'JMP' or 'default application', or '' when this computer has nothing to open it with."""
     if not os.path.exists(path):
         raise FileNotFoundError(path)
     jmp = jmp_path or jmp_bridge.find_jmp()
     cmd = open_command(path, jmp)
     if cmd is None:
+        if not jmp_bridge.windows_app_for(os.path.splitext(path)[1]):
+            return ""
         os.startfile(os.path.abspath(path))  # type: ignore[attr-defined]  # Windows only
     else:
         (popen or subprocess.Popen)(cmd)

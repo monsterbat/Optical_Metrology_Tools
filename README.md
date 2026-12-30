@@ -55,7 +55,7 @@ The left side of the main window lists the same steps and ticks each one off as 
 
 ![Main window with the sample data open](assets/readme/01_open_data.png)
 
-- Click **Open**, or drop the file on the window. CSV and Excel both work; for Excel you choose the sheet and the first data row. CSV files with Chinese column names open too, whether saved as UTF-8, Big5 or GBK.
+- Click **Open**, or drop the file on the window. CSV and Excel both work; for Excel you choose the sheet and the first data row. CSV files with Chinese or Japanese column names open too, whether saved as UTF-8 or by Excel on a Chinese or Japanese Windows computer (Big5, GBK, Shift JIS).
 - The file needs one row per test and one column per measured value. The sample has 318 rows: 300 panels, 18 of them tested twice.
 - Click a column to see its histogram, mean and standard deviation on the right.
 - The arrow next to **Open** downloads a file shared on Google Drive: paste the link (the file must be shared as "Anyone with the link").
@@ -258,7 +258,7 @@ flowchart LR
 
 ![打開模擬數據後的主畫面](assets/readme/01_open_data.png)
 
-- 按 **Open**,或把檔案拖到視窗上。CSV 和 Excel 都可以;Excel 會讓你選工作表和資料從第幾列開始。欄名有中文的 CSV 也讀得到,存成 UTF-8、Big5 或 GBK 都可以。
+- 按 **Open**,或把檔案拖到視窗上。CSV 和 Excel 都可以;Excel 會讓你選工作表和資料從第幾列開始。欄名有中文或日文的 CSV 也讀得到:UTF-8,或中文、日文 Windows 的 Excel 直接存的(Big5、GBK、Shift JIS)都可以。
 - 檔案的格式是一次測試一列、一個量測項目一欄。模擬數據有 318 列:300 片面板，其中 18 片測了兩次。
 - 點任何一欄，右邊會顯示它的分布圖、平均和標準差。
 - **Open** 旁邊的箭頭可以下載 Google Drive 分享的檔案：貼上連結即可，檔案要設成「知道連結的人都能檢視」。

@@ -7,7 +7,6 @@ The download is faked (no network); presets go to a temporary settings folder
 import json
 import os
 import re
-import subprocess
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -127,10 +126,9 @@ def test_dialog_starts_empty_without_any_link(qapp, colors, track, tmp_path):
     assert dlg.download_button.isEnabled() and dlg.message.text() == ""
 
 
-def test_no_drive_link_in_the_program():
+def test_no_drive_link_in_the_program(tracked):
     """No real Drive link is written into the program (only made-up ids in the tests)."""
-    files = subprocess.run(["git", "ls-files", "*.py", "*.jsl", "*.md", "*.spec"], cwd=ROOT,
-                           capture_output=True, text=True).stdout.split()
+    files = tracked("*.py", "*.jsl", "*.md", "*.spec")
     pattern = re.compile(r"(?:drive|docs)\.google\.com/\S*(?:/d/|id=)([A-Za-z0-9_-]{20,})")
     found = []
     for f in files:

@@ -169,8 +169,21 @@ def write_jmp_package(data: pd.DataFrame, variables: Sequence[VariableSpec], fol
             "overall": os.path.join(folder, OVERALL_CSV), "within": os.path.join(folder, WITHIN_CSV)}
 
 
+def windows_app_for(extension: str) -> Optional[str]:
+    """Program Windows opens this file type with (".jsl"), or None when it would only ask which one to use."""
+    import ctypes
+    executable = 2  # ASSOCSTR_EXECUTABLE
+    size = ctypes.c_ulong(1024)
+    buffer = ctypes.create_unicode_buffer(size.value)
+    failed = ctypes.windll.shlwapi.AssocQueryStringW(0, executable, extension, None, buffer, ctypes.byref(size))
+    app = buffer.value
+    return None if failed or not app or os.path.basename(app).lower() == "openwith.exe" else app
+
+
 def find_jmp() -> Optional[str]:
-    """Path of an installed JMP executable or app bundle, if any. OMT_JMP_PATH overrides."""
+    """Path of an installed JMP executable or app bundle, if any. OMT_JMP_PATH overrides.
+
+    On Windows, a JMP outside the usual folders is found through the program .jsl files open with."""
     override = os.environ.get("OMT_JMP_PATH")
     if override and os.path.exists(override):
         return override
@@ -182,6 +195,10 @@ def find_jmp() -> Optional[str]:
     else:
         patterns = []
     found = sorted({p for pat in patterns for p in glob.glob(pat)}, reverse=True)
+    if not found and platform.system() == "Windows":
+        app = windows_app_for(".jsl")
+        if app and os.path.basename(app).lower() == "jmp.exe":
+            return app
     return found[0] if found else None
 
 

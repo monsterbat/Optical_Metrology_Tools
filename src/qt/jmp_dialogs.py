@@ -217,7 +217,7 @@ class BestFitScriptDialog(QDialog):
         step1.setWordWrap(True)
         lay.addWidget(step1)
         self.launch_button = QPushButton(icons.icon("external-link", c), "Open the launch window in JMP")
-        self.launch_button.clicked.connect(lambda: self.open_file(jsl_scripts.tool("launch").path))
+        self.launch_button.clicked.connect(lambda: self._open(jsl_scripts.tool("launch").path))
         row = QHBoxLayout()
         row.addWidget(self.launch_button)
         row.addStretch(1)
@@ -236,13 +236,17 @@ class BestFitScriptDialog(QDialog):
         lay.addWidget(buttons)
         self._warn = colors["warn"]
 
+    def _open(self, path: str):
+        if not self.open_file(path):
+            QMessageBox.information(self, "JMP", jsl_scripts.not_opened_text(path))
+
     def generate(self, path: str, open_after: bool = True) -> str:
         """Write the report script to path (and open it in JMP). Raises ValueError for unusable code."""
         variables = jsl_scripts.extract_process_variables(self.code.toPlainText())
         jsl_scripts.write_script(path, jsl_scripts.best_fit_report_script(variables))
         self.written = path
         if open_after:
-            self.open_file(path)
+            self._open(path)
         return path
 
     def generate_dialog(self):
@@ -260,10 +264,7 @@ class BestFitScriptDialog(QDialog):
         self.accept()
 
 
-def save_report_script(report: ReportModel, path: str, open_file: Optional[Callable[[str], str]] = None) -> str:
+def save_report_script(report: ReportModel, path: str) -> str:
     """Best Fit report script with the distributions selected in a report window."""
     text = jsl_scripts.best_fit_report_script(jsl_scripts.process_variables_text(report.jmp_distributions()))
-    jsl_scripts.write_script(path, text)
-    if open_file:
-        open_file(path)
-    return path
+    return jsl_scripts.write_script(path, text)

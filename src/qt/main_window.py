@@ -1128,24 +1128,28 @@ class MainWindow(QMainWindow):
         path = self.model.core.file_path
         if not path:
             return None
+        return self._open_in_jmp(path, f"Opened {os.path.basename(path)}")
+
+    def _open_in_jmp(self, path: str, done: str) -> str:
         used = jsl_scripts.open_in_jmp(path)
-        self._message(f"Opened {os.path.basename(path)} in {used}")
+        if used:
+            self._message(f"{done} in {used}")
+        else:
+            QMessageBox.information(self, "JMP", jsl_scripts.not_opened_text(path))
         return used
 
     def open_tool_script(self, key: str) -> str:
         t = jsl_scripts.tool(key)
-        used = jsl_scripts.open_in_jmp(t.path)
-        self._message(f"{t.label}: opened {t.file} in {used}")
-        return used
+        return self._open_in_jmp(t.path, f"{t.label}: opened {t.file}")
 
     def write_spec_script(self, path: str, open_after: bool = True) -> str:
         text, written, skipped = jsl_scripts.spec_setup_script(self.model.limits_rows())
         jsl_scripts.write_script(path, text)
         self.model._log(f"Spec limits script for {written} variables saved to {os.path.basename(path)}")
         self.refresh()
-        if open_after:
-            jsl_scripts.open_in_jmp(path)
         self._message(f"Spec limits script saved: {path}")
+        if open_after and not jsl_scripts.open_in_jmp(path):
+            QMessageBox.information(self, "Spec limits script saved", jsl_scripts.not_opened_text(path))
         return path
 
     def spec_script_dialog(self):

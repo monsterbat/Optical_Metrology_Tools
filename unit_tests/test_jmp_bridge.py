@@ -95,8 +95,23 @@ def test_run_jmp_commands(monkeypatch):
     monkeypatch.setattr(subprocess, "run", lambda cmd, check, timeout: calls.append(cmd))
     jb.run_jmp("/tmp/s.jsl", r"C:\Program Files\JMP\JMPPRO\19\jmp.exe")
     jb.run_jmp("/tmp/s.jsl", "/Applications/JMP 19.app")
-    assert calls[0] == [r"C:\Program Files\JMP\JMPPRO\19\jmp.exe", "/tmp/s.jsl"]
-    assert calls[1] == ["open", "-g", "-W", "-a", "/Applications/JMP 19.app", "/tmp/s.jsl"]
+    assert calls[0] == [r"C:\Program Files\JMP\JMPPRO\19\jmp.exe", os.path.abspath("/tmp/s.jsl")]
+    assert calls[1] == ["open", "-g", "-W", "-a", "/Applications/JMP 19.app", os.path.abspath("/tmp/s.jsl")]
+
+
+def test_jmp_outside_the_usual_folders_is_found_on_windows(monkeypatch):
+    monkeypatch.delenv("OMT_JMP_PATH", raising=False)
+    monkeypatch.setattr(jb.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(jb.glob, "glob", lambda pattern: [])
+    for app, found in ((r"D:/Apps/JMP/jmp.exe", True), ("C:/Windows/notepad.exe", False), (None, False)):
+        monkeypatch.setattr(jb, "windows_app_for", lambda extension, app=app: app)
+        assert jb.find_jmp() == (app if found else None)
+
+
+@pytest.mark.skipif(jb.platform.system() != "Windows", reason="asks Windows")
+def test_windows_app_for_real_file_types():
+    assert os.path.isfile(jb.windows_app_for(".txt"))
+    assert jb.windows_app_for(".no_such_type_omt") is None
 
 
 def test_run_without_jmp_raises(monkeypatch):
